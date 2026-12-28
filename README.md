@@ -1,5 +1,7 @@
 # 🏀 NBA Moneyball : quels joueurs sont payés à leur juste prix ?
 
+[![Tests](https://github.com/Alexandre-Fiette/NBA-Salary-Predict-2024-2025/actions/workflows/tests.yml/badge.svg)](https://github.com/Alexandre-Fiette/NBA-Salary-Predict-2024-2025/actions/workflows/tests.yml)
+
 Cette application compare le salaire 2024-25 de 489 joueurs NBA à celui que leurs statistiques laissent attendre, et explique chaque estimation.
 
 **[Ouvrir l'application](https://nba-salary-predict-2024-2025-dc3ehknomqkajgstbf3dyz.streamlit.app/)** (si elle est en veille, un clic suffit pour la réveiller)
