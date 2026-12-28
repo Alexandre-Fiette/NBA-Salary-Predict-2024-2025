@@ -2,7 +2,10 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
-import joblib
+import json
+from pathlib import Path
+
+BASE = Path(__file__).resolve().parent
 
 # ==========================================
 # 1. CONFIGURATION
@@ -15,47 +18,25 @@ st.set_page_config(page_title="NBA Oracle", page_icon="🔮", layout="wide")
 @st.cache_data
 def load_data():
     try:
-        # 1. Chargement des prédictions (IA 2024)
-        df = pd.read_csv('nba_predictions.csv')
-        
-        # 2. Chargement des salaires futurs (2025-26)
-        try:
-            df_future = pd.read_csv('salaries2025.csv', encoding='latin-1', sep=None, engine='python')
-            
-            # Nettoyage Colonne '2025-26'
-            target_col = '2025-26' 
-            # Si ta colonne a un autre nom dans ton fichier, change-le ici (ex: 'Salary 2025')
-            
-            if target_col in df_future.columns:
-                col_futur = df_future[target_col].astype(str).str.replace('$', '', regex=False).str.replace(',', '', regex=False)
-                df_future['Salary_Next_Year'] = pd.to_numeric(col_futur, errors='coerce')
-                
-                # Fusion
-                df = pd.merge(df, df_future[['Player', 'Salary_Next_Year']], on='Player', how='left')
-                df['Salary_Next_Year'] = df['Salary_Next_Year'].fillna(0) # Remplir les vides
-            else:
-                df['Salary_Next_Year'] = 0
-                
-        except FileNotFoundError:
-            df['Salary_Next_Year'] = 0 # Si pas de fichier 2025, on met 0
-        
-        # 3. Normalisation pour Radar Chart
-        stats_cols = ['PTS', 'TRB', 'AST', 'STL', 'BLK']
-        max_vals = df[stats_cols].max()
-        for c in stats_cols:
-            df[f'{c}_norm'] = df[c] / max_vals[c] if max_vals[c] > 0 else 0
-            
-        avg_league_norm = df[[f'{c}_norm' for c in stats_cols]].mean()
-        
-        return df, avg_league_norm
-        
-    except FileNotFoundError:
-        st.error("⚠️ Fichier 'nba_predictions.csv' manquant. Lance ml_logic.py !")
+        df = pd.read_csv(BASE / 'nba_predictions.csv')
+        metrics = json.loads((BASE / 'metrics.json').read_text(encoding='utf-8'))
+    except FileNotFoundError as e:
+        st.error(f"⚠️ Fichier manquant : {Path(e.filename).name}. "
+                 "Lance data_prep_final.py puis ml_logic.py !")
         st.stop()
 
-data_load = load_data()
-df = data_load[0]
-avg_league = data_load[1]
+    # Normalisation pour Radar Chart
+    stats_cols = ['PTS', 'TRB', 'AST', 'STL', 'BLK']
+    max_vals = df[stats_cols].max()
+    for c in stats_cols:
+        df[f'{c}_norm'] = df[c] / max_vals[c] if max_vals[c] > 0 else 0
+
+    avg_league_norm = df[[f'{c}_norm' for c in stats_cols]].mean()
+
+    return df, avg_league_norm, metrics
+
+df, avg_league, metrics = load_data()
+mae = metrics['mae'] / 1e6
 
 # ==========================================
 # 3. SIDEBAR
@@ -63,6 +44,12 @@ avg_league = data_load[1]
 st.sidebar.image("https://cdn.nba.com/logos/leagues/logo-nba.svg", width=80)
 st.sidebar.title("NBA Analytics")
 st.sidebar.info("Application d'analyse salariale basée sur le Machine Learning (Random Forest).")
+st.sidebar.metric("Erreur moyenne du modèle", f"${mae:.1f}M")
+st.sidebar.caption(
+    f"Mesurée sur des joueurs que le modèle n'a pas vus à l'entraînement "
+    f"({metrics['n_players']} joueurs, R² {metrics['r2']:.2f}). "
+    f"Prédire le salaire moyen pour tous donnerait ${metrics['baseline_mae'] / 1e6:.1f}M."
+)
 
 # ==========================================
 # 4. NAVIGATION (LES 3 ONGLETS)
@@ -87,12 +74,12 @@ with tab_market:
         st.subheader("Salaire Réel vs Juste Prix (IA)")
         fig = px.scatter(
             df, x="Salary", y="Predicted_Salary", hover_name="Player",
-            color="Difference", color_continuous_scale="RdBu", size="PTS",
+            color="Difference", color_continuous_scale="RdBu", color_continuous_midpoint=0, size="PTS",
             labels={"Salary": "Salaire Actuel ($)", "Predicted_Salary": "Estimation IA ($)"},
             height=450
         )
-        fig.add_shape(type="line", x0=0, y0=0, x1=60000000, y1=60000000, line=dict(color="White", dash="dash"))
-        st.plotly_chart(fig, use_container_width=True)
+        fig.add_shape(type="line", x0=0, y0=0, x1=60000000, y1=60000000, line=dict(color="gray", dash="dash"))
+        st.plotly_chart(fig, width="stretch")
         
     with col_kpi:
         st.subheader("💡 Le concept")
@@ -158,6 +145,8 @@ with tab_scout:
         c1, c2 = st.columns(2)
         c1.metric("Salaire Réel 24", f"${p_data['Salary']/1e6:.1f}M")
         c2.metric("Valeur Estimée", f"${p_data['Predicted_Salary']/1e6:.1f}M", delta=f"{diff:.1f}M")
+        if abs(diff) < mae:
+            st.caption(f"⚠️ Écart inférieur à l'erreur moyenne du modèle (${mae:.1f}M) : verdict à prendre avec prudence.")
 
     st.markdown("---")
     
@@ -177,15 +166,20 @@ with tab_scout:
         fig_radar.add_trace(go.Scatterpolar(r=values_league, theta=categories, fill='toself', name='Moyenne NBA', line_color='gray', opacity=0.3))
         fig_radar.add_trace(go.Scatterpolar(r=values_player, theta=categories, fill='toself', name=p_data['Player'], line_color='#FA8320'))
         fig_radar.update_layout(polar=dict(radialaxis=dict(visible=False, range=[0, 1]), bgcolor='#1E1E1E'), paper_bgcolor='rgba(0,0,0,0)', font=dict(color='white'), legend=dict(orientation="h", y=-0.1))
-        st.plotly_chart(fig_radar, use_container_width=True)
+        st.plotly_chart(fig_radar, width="stretch")
 
     with c_stats:
         st.subheader("📊 Stats Clés")
         for c in ['PTS', 'TRB', 'AST', 'FG%', '3P%']:
-            delta = p_data[c] - df[c].mean()
-            fmt = "%.1f%%" if '%' in c else "%.1f"
-            val = p_data[c] * 100 if '%' in c else p_data[c]
-            st.metric(c, fmt % val, delta=f"{delta:.1f}")
+            if pd.isna(p_data[c]):
+                st.metric(c, "–")  # aucun tir tenté
+                continue
+            is_pct = '%' in c
+            scale = 100 if is_pct else 1
+            val = p_data[c] * scale
+            delta = val - df[c].mean() * scale
+            st.metric(c, f"{val:.1f}%" if is_pct else f"{val:.1f}",
+                      delta=f"{delta:.1f} pts" if is_pct else f"{delta:.1f}")
 
 # ---------------------------------------------------------
 # ONGLET 3 : ORACLE (FUTUR vs IA)
@@ -210,7 +204,7 @@ with tab_oracle:
         )
         # Ligne verte de perfection
         fig_future.add_shape(type="line", x0=0, y0=0, x1=65000000, y1=65000000, line=dict(color="#00FF00", dash="solid"))
-        st.plotly_chart(fig_future, use_container_width=True)
+        st.plotly_chart(fig_future, width="stretch")
         st.caption("La ligne verte représente une prédiction parfaite. Plus les points sont proches de la ligne, plus l'IA a été précise sur le futur contrat.")
 
         st.markdown("---")
@@ -236,7 +230,7 @@ with tab_oracle:
         fig_evo.update_layout(showlegend=False, height=400, yaxis_title="Salaire ($)")
         fig_evo.update_traces(textposition="outside")
         
-        st.plotly_chart(fig_evo, use_container_width=True)
+        st.plotly_chart(fig_evo, width="stretch")
         
         # Analyse textuelle
         ecart = row_oracle['Salary_Next_Year'] - row_oracle['Predicted_Salary']

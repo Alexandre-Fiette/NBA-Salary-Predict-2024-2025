@@ -1,57 +1,73 @@
+"""Prépare nba_final.csv : une ligne par joueur, avec ses stats et ses salaires."""
+import re
+import unicodedata
+from pathlib import Path
+
 import pandas as pd
 
-# 1. Chargement
-# On utilise engine='python' pour éviter les erreurs de format bizarres
-df_stats = pd.read_csv('stats.csv', encoding='latin-1', sep=None, engine='python')
-df_salary = pd.read_csv('salaries.csv', encoding='latin-1', sep=None, engine='python')
+BASE = Path(__file__).resolve().parent
+STATS_COLS = ['Player', 'Age', 'Pos', 'G', 'MP', 'PTS', 'TRB', 'AST', 'STL', 'BLK', 'FG%', '3P%']
 
-print(f"Charge : Stats ({len(df_stats)}) | Salaires ({len(df_salary)})")
 
-# ---------------------------------------------------------
-# ETAPE 2 : NETTOYAGE DES DOUBLONS (TRÈS IMPORTANT)
-# ---------------------------------------------------------
-# Comme tu as 735 lignes de stats, tu as des doublons (joueurs transférés).
-# On ne garde que la première occurrence (souvent c'est la ligne 'TOT' ou la dernière équipe)
-# Cela évite d'avoir 3 fois le même joueur dans la base finale.
-df_stats = df_stats.drop_duplicates(subset=['Player'], keep='first')
-print(f"Stats après dédoublonnage : {len(df_stats)} joueurs uniques.")
+def name_key(name):
+    """Clé de rapprochement : sans accents, ponctuation ni suffixe (Jr., III...)."""
+    text = unicodedata.normalize('NFKD', str(name))
+    text = ''.join(c for c in text if not unicodedata.combining(c)).lower()
+    text = re.sub(r"[.'’\-]", ' ', text)
+    text = re.sub(r'\b(jr|sr|ii|iii|iv)\b', '', text)
+    return ' '.join(text.split())
 
-# ---------------------------------------------------------
-# ETAPE 3 : NETTOYAGE DES SALAIRES
-# ---------------------------------------------------------
-# On enlève les '$' et ',' pour en faire des nombres
-if df_salary['Salary'].dtype == 'object':
-    df_salary['Salary'] = df_salary['Salary'].astype(str).str.replace('$', '', regex=False)
-    df_salary['Salary'] = df_salary['Salary'].str.replace(',', '', regex=False)
-    df_salary['Salary'] = pd.to_numeric(df_salary['Salary'], errors='coerce')
 
-# ---------------------------------------------------------
-# ETAPE 4 : LA FUSION (INNER JOIN)
-# ---------------------------------------------------------
-# On merge sur 'Player'. 
-# Si on a 'Team' dans les deux, Pandas va créer Team_x et Team_y.
-# On garde juste les colonnes utiles de stats + le salaire.
+def repair_key(key, known_keys):
+    """Retrouve un nom abîmé ('luka don?i?') si un seul joueur connu correspond."""
+    if '?' not in key:
+        return key
+    pattern = re.compile(re.escape(key).replace(r'\?', '.'))
+    matches = [k for k in known_keys if pattern.fullmatch(k)]
+    return matches[0] if len(matches) == 1 else key
 
-# Liste des colonnes qu'on veut garder des stats
-cols_to_keep = ['Player', 'Age', 'Pos', 'G', 'MP', 'PTS', 'TRB', 'AST', 'STL', 'BLK', 'FG%', '3P%']
 
-# Petite sécurité si tes colonnes s'appellent différemment (ex: TRB vs REB)
-# On prend l'intersection des colonnes existantes
-existing_cols = [c for c in cols_to_keep if c in df_stats.columns]
-df_stats_clean = df_stats[existing_cols]
+def parse_salary(series):
+    """'$35,859,950 ' -> 35859950.0"""
+    text = series.astype('string').str.replace(r'[$,\s]', '', regex=True)
+    return pd.to_numeric(text, errors='coerce')
 
-# MERGE
-df_final = pd.merge(df_stats_clean, df_salary[['Player', 'Salary']], on='Player', how='inner')
 
-# ---------------------------------------------------------
-# ETAPE 5 : SAUVEGARDE
-# ---------------------------------------------------------
-# On supprime les lignes où le salaire serait vide (par sécurité)
-df_final = df_final.dropna(subset=['Salary'])
+def one_salary_per_key(df, column):
+    """Garde un salaire par joueur ; refuse de choisir entre deux montants différents."""
+    df = df.dropna(subset=[column])
+    amounts = df.groupby('key')[column].nunique()
+    conflicts = amounts[amounts > 1].index.tolist()
+    if conflicts:
+        raise ValueError(f"Salaires contradictoires ({column}) : {conflicts}")
+    return df.drop_duplicates('key')[['key', column]]
 
-print("-" * 30)
-print(f"✅ DATASET PRÊT : {len(df_final)} joueurs fusionnés.")
-print("-" * 30)
-print(df_final.head())
 
-df_final.to_csv('nba_final.csv', index=False)
+def build_dataset(base=BASE):
+    stats = pd.read_csv(base / 'stats.csv', encoding='utf-8')
+    salaries = pd.read_csv(base / 'salaries.csv', encoding='utf-8')
+    # Ce fichier vient d'Excel (cp1252) : certains accents y sont déjà devenus des '?'.
+    future = pd.read_csv(base / 'salaries2025.csv', encoding='cp1252')
+
+    # Joueur transféré : la première ligne (2TM, 3TM) est le total de sa saison.
+    stats = stats.drop_duplicates('Player', keep='first')[STATS_COLS].copy()
+    stats['key'] = stats['Player'].map(name_key)
+
+    salaries['key'] = salaries['Player'].map(name_key)
+    salaries['Salary'] = parse_salary(salaries['Salary'])
+
+    known = set(stats['key'])
+    future['key'] = future['Player'].map(name_key).map(lambda k: repair_key(k, known))
+    future['Salary_Next_Year'] = parse_salary(future['2025-26'])
+
+    df = stats.merge(one_salary_per_key(salaries, 'Salary'), on='key', validate='one_to_one')
+    df = df.merge(one_salary_per_key(future, 'Salary_Next_Year'), on='key', how='left',
+                  validate='one_to_one')
+    return df.drop(columns='key')
+
+
+if __name__ == '__main__':
+    final = build_dataset()
+    final.to_csv(BASE / 'nba_final.csv', index=False)
+    print(f"✅ {len(final)} joueurs, dont {final['Salary_Next_Year'].notna().sum()} "
+          "avec un salaire 2025-26.")

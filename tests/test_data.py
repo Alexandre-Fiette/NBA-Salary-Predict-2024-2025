@@ -1,0 +1,62 @@
+import sys
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+BASE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BASE))
+
+from data_prep_final import (build_dataset, name_key, one_salary_per_key,  # noqa: E402
+                             parse_salary, repair_key)
+
+
+@pytest.fixture(scope='module')
+def df():
+    return build_dataset()
+
+
+def test_un_joueur_par_ligne(df):
+    assert df['Player'].is_unique
+    assert df['Player'].map(name_key).is_unique
+
+
+def test_salaires_numeriques_et_positifs(df):
+    assert pd.api.types.is_numeric_dtype(df['Salary'])
+    assert (df['Salary'] > 0).all()
+
+
+@pytest.mark.parametrize('player, next_salary', [
+    ('Nikola Jokic', 55224526), ('Bradley Beal', 59020270)])
+def test_salaires_2025_connus(df, player, next_salary):
+    assert df.set_index('Player').loc[player, 'Salary_Next_Year'] == next_salary
+
+
+@pytest.mark.parametrize('player', [
+    'Luka Doncic', 'Alperen Sengun', 'Kristaps Porzingis', 'Nikola Jović', 'Tidjane Salaün'])
+def test_noms_accentues_retrouves(df, player):
+    assert df.set_index('Player').loc[player, 'Salary_Next_Year'] > 0
+
+
+def test_joueur_transfere_garde_le_total(df):
+    assert df.set_index('Player').loc['Luka Doncic', 'G'] == 50
+
+
+def test_parse_salary():
+    assert parse_salary(pd.Series(['$35,859,950 ', None]))[0] == 35859950
+
+
+def test_nom_ambigu_non_repare():
+    assert repair_key('jo?', {'joe', 'jon'}) == 'jo?'
+
+
+def test_salaires_contradictoires_refuses():
+    with pytest.raises(ValueError):
+        one_salary_per_key(pd.DataFrame({'key': ['a', 'a'], 'Salary': [1, 2]}), 'Salary')
+
+
+def test_predictions_a_jour_et_hors_echantillon(df):
+    pred = pd.read_csv(BASE / 'nba_predictions.csv')
+    assert pred['Player'].tolist() == df['Player'].tolist()
+    # Sur les données d'entraînement, l'erreur tomberait vers 1,5 M$.
+    assert pred['Difference'].abs().mean() > 3e6
