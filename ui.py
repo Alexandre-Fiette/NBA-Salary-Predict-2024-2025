@@ -23,9 +23,13 @@ TEAMS = {
 }
 POSITIONS = {'PG': 'Meneur', 'SG': 'Arrière', 'SF': 'Ailier', 'PF': 'Ailier fort', 'C': 'Pivot'}
 FEATURES = {
-    'Age': 'Âge', 'G_82': 'Matchs, ramenés à 82', 'PTS': 'Points', 'TRB': 'Rebonds', 'AST': 'Passes',
-    'STL': 'Interceptions', 'BLK': 'Contres', 'FG%': 'Adresse aux tirs', '3P%': 'Adresse à 3 points',
+    'Age': 'Âge', 'MIN': 'Minutes sur 82 matchs', 'GS': 'Titularisations sur 82', 'MP': 'Minutes par match',
+    'PTS': 'Points', 'ORB': 'Rebonds offensifs', 'AST': 'Passes', 'TS%': 'Réussite au tir',
+    'DRB': 'Rebonds défensifs', 'STL': 'Interceptions', 'BLK': 'Contres', 'DBPM': 'Impact défensif',
+    'DRTG': 'Points encaissés',
 }
+ATTACK, DEFENSE = ['PTS', 'AST', 'ORB', 'TS%'], ['DRB', 'STL', 'BLK', 'DBPM', 'DRTG']
+SIGNED = ('DBPM', 'DRTG')  # écarts à la moyenne de la ligue
 
 # Demi-terrain : 1 pied = 10 unités. st.html retire les balises <svg>, d'où le fond CSS.
 COURT_LINES = quote(
@@ -97,6 +101,7 @@ CSS = """<style>
 .stats .p div{display:flex;align-items:center;gap:.6rem}
 .stats .p i{display:block;height:8px;background:#1d4ed8;border-radius:0 4px 4px 0;flex:none}
 .roster .n:last-child{padding-right:0}
+.stats .group{font:700 1.3rem/1.1 'Barlow Condensed',Barlow,sans-serif;color:#17181c;padding-top:1.1rem}
 .foot{border-top:1px solid #e6e2dc;padding-top:1.25rem;color:#5f6068;font-size:.95rem}
 @media(max-width:760px){
  .hero,.card{grid-template-columns:minmax(0,1fr);gap:0}
@@ -114,8 +119,14 @@ def money(value, signed=False):
     return text.replace('.', ',').replace('-', '−') + '\xa0M$'
 
 
-def decimal(value, digits=1):
-    return f"{value:.{digits}f}".replace('.', ',')
+def decimal(value, digits=1, signed=False):
+    text = f"{value:{'+' if signed else ''}.{digits}f}"
+    return text.replace('.', ',').replace('-', '−')
+
+
+def base_stat(feature):
+    """'PTS_3' (niveau sur trois saisons) -> 'PTS'"""
+    return feature.removesuffix('_3')
 
 
 def season_label(year):
@@ -164,7 +175,8 @@ def format_stat(player, feature):
         return 'aucun tir'
     if '%' in feature:
         return decimal(value * 100) + ' %'
-    return decimal(value, 0 if feature in ('Age', 'G_82') else 1)
+    stat = base_stat(feature)
+    return decimal(value, 0 if stat in ('Age', 'MIN', 'GS') else 1, signed=stat in SIGNED)
 
 
 def short_name(name):
@@ -194,7 +206,7 @@ def hero(five, metrics, season):
     return (
         '<section class="hero"><div class="hero-text"><h1>NBA Moneyball</h1>'
         f'<p>Voici le joueur le plus sous-payé à chaque poste. Ensemble, ils gagnent {money(five["Salary"].sum())}, '
-        f'alors que leurs statistiques {season} en valent {money(five["Predicted_Salary"].sum())} selon le modèle.</p>'
+        f'alors que leur niveau sur trois saisons, jusqu’en {season}, en vaut {money(five["Predicted_Salary"].sum())} selon le modèle.</p>'
         '<dl class="facts">'
         f'<div><dt>contrats jugés, sur {metrics["n_players"]} joueurs</dt><dd>{metrics["n_judged"]}</dd></div>'
         f'<div><dt>d’écart moyen avec le vrai salaire</dt><dd>{money(metrics["mae"])}</dd></div>'
@@ -298,16 +310,35 @@ def roster_table(players):
 def percentile(ref, p, feature):
     """Part des joueurs du même poste (en %) que ce joueur égale ou dépasse."""
     values = ref[feature].dropna()
-    return None if pd.isna(p[feature]) or values.empty else (values <= p[feature]).mean() * 100
+    if pd.isna(p[feature]) or values.empty:
+        return None
+    # Points encaissés : moins il y en a, mieux c'est.
+    return (values >= p[feature] if feature == 'DRTG' else values <= p[feature]).mean() * 100
 
 
 def stats_table(p, percentiles):
     rows = ''
     for f, pct in percentiles.items():
+        if f in (ATTACK[0], DEFENSE[0]):
+            rows += f'<tr><td class="group" colspan="3">{"Attaque" if f == ATTACK[0] else "Défense"}</td></tr>'
         bar = '' if pct is None else f'<div><i style="width:{pct * 0.7:.0f}%"></i>{pct:.0f}</div>'
         rows += f'<tr><td>{FEATURES[f]}</td><td class="n">{format_stat(p, f)}</td><td class="p">{bar}</td></tr>'
-    return ('<table class="stats"><thead><tr><th>Par match</th><th class="n">Valeur</th>'
+    return ('<table class="stats"><thead><tr><th>Statistique</th><th class="n">Valeur</th>'
             f'<th class="p">Rang sur 100</th></tr></thead><tbody>{rows}</tbody></table>')
+
+
+def defender_table(players):
+    """Meilleurs défenseurs d'une saison, avec ce qu'ils coûtent."""
+    rows = ''
+    for _, p in players.iterrows():
+        label, css, _ = verdict(p)
+        rows += (
+            f'<tr><td><b>{escape(p["Player"])}</b><br>{escape(p["Team"])}, {POSITIONS[p["Pos"]].lower()}<br>'
+            f'{decimal(p["DRB"])} reb. déf., {decimal(p["STL"])} int., {decimal(p["BLK"])} ctr.</td>'
+            f'<td class="n">{format_stat(p, "DBPM")}</td><td class="n">{format_stat(p, "DRTG")}</td>'
+            f'<td class="n">{money(p["Salary"])}<small class="{css}">{label}</small></td></tr>')
+    return ('<table class="stats roster"><thead><tr><th>Joueur</th><th class="n">Impact défensif</th>'
+            f'<th class="n">Points encaissés</th><th class="n">Salaire</th></tr></thead><tbody>{rows}</tbody></table>')
 
 
 FOOTER = ('<div class="foot">Conçu et développé par <b>Alexandre Fiette</b>. © 2025, tous droits réservés. '
@@ -423,14 +454,42 @@ def team_chart(teams):
     return fig
 
 
+def defense_chart(df):
+    """Salaire en abscisse, impact défensif en ordonnée, même code couleur que le marché."""
+    fig = go.Figure()
+    fig.add_hline(y=0, line=dict(color=MUTED, width=1, dash='dash'))
+    kinds = df.apply(lambda p: verdict(p)[1:], axis=1)
+    for name, css, color in (('Contrat rookie', 'rookie', ROOKIE), ('Dans la marge', 'fair', NEUTRAL),
+                             ('Sous-payé', 'under', UNDER), ('Surpayé', 'over', OVER)):
+        part = df[[k[0] == css for k in kinds]]
+        if part.empty:
+            continue
+        hollow = css == 'rookie'
+        fig.add_scatter(
+            x=part['Salary'] / 1e6, y=part['DBPM'], mode='markers', name=name,
+            marker=dict(size=10, color=color, symbol='circle-open' if hollow else 'circle', opacity=.8,
+                        line=dict(color=color if hollow else '#fff', width=2 if hollow else 1)),
+            customdata=[(p['Player'], team_name(p['Team']), money(p['Salary']), format_stat(p, 'DBPM'),
+                         format_stat(p, 'DRTG')) for _, p in part.iterrows()],
+            hovertemplate='<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Salaire : %{customdata[2]}'
+                          '<br>Impact défensif : %{customdata[3]}<br>Points encaissés : %{customdata[4]}<extra></extra>')
+    for _, p in df.nlargest(4, 'DBPM').iterrows():
+        fig.add_annotation(x=p['Salary'] / 1e6, y=p['DBPM'], yshift=14, text=escape(short_name(p['Player'])),
+                           showarrow=False, font=dict(size=13, color=INK))
+    axis = dict(gridcolor=GRID, zeroline=False, fixedrange=True)
+    fig.update_xaxes(title='Salaire', ticksuffix=' M$', nticks=7, **axis)
+    fig.update_yaxes(title='Impact défensif', **axis)
+    return _style(fig, 460)
+
+
 def explanation_chart(player, explanation):
-    """Cascade : du contrat négocié moyen à l'estimation, statistique par statistique."""
+    """Cascade : de l'estimation moyenne des saisons passées à l'estimation, statistique par statistique."""
     contrib = explanation.drop('Base')
     contrib = contrib.reindex(contrib.abs().sort_values(ascending=False).index)
     base, total = explanation['Base'], explanation.sum()
     fig = go.Figure(go.Waterfall(
         orientation='h',
-        y=['Moyenne des saisons passées'] + [f'{FEATURES[f]} ({format_stat(player, f)})' for f in contrib.index]
+        y=['Point de départ'] + [f'{FEATURES[base_stat(f)]} ({format_stat(player, f)})' for f in contrib.index]
           + ['Estimation'],
         x=[v / 1e6 for v in (base, *contrib, total)],
         measure=['absolute'] + ['relative'] * len(contrib) + ['total'],
@@ -440,13 +499,13 @@ def explanation_chart(player, explanation):
         connector_line=dict(color=NEUTRAL, width=1), hovertemplate='%{y} : %{text}<extra></extra>'))
     fig.update_yaxes(autorange='reversed', fixedrange=True)
     fig.update_xaxes(showgrid=False, showticklabels=False, zeroline=False, fixedrange=True)
-    _style(fig, 440, showlegend=False)
+    _style(fig, 560, showlegend=False)
     fig.update_layout(margin_r=60)
     return fig
 
 
 def radar_chart(name, percentiles):
-    labels = [FEATURES[f] for f in percentiles]
+    labels = [FEATURES[f].replace(' ', '<br>') for f in percentiles]  # deux lignes, pour les écrans étroits
     values = [v or 0 for v in percentiles.values()]
     fig = go.Figure()
     fig.add_scatterpolar(r=[50] * (len(labels) + 1), theta=labels + labels[:1], mode='lines',

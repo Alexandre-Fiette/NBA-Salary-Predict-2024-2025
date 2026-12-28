@@ -7,12 +7,12 @@ def team_balance(df):
 
     Seuls les contrats jugés comptent dans l'écart ; les contrats rookie sont totalisés à part.
     Marge : les erreurs du modèle sur deux joueurs se compensent en partie, on additionne donc
-    leurs carrés. Additionner les marges supposerait que le modèle se trompe partout dans le même sens.
+    les carrés de leurs erreurs typiques (Spread). Additionner les marges supposerait que le modèle se trompe partout dans le même sens.
     """
     judged = df[~df['Rookie'] & ~df['Short_Deal']]
     teams = judged.groupby('Team').agg(
         Judged=('id', 'size'), Salary=('Salary', 'sum'), Predicted_Salary=('Predicted_Salary', 'sum'),
-        Difference=('Difference', 'sum'), Margin=('Margin', lambda m: np.sqrt((m ** 2).sum())))
+        Difference=('Difference', 'sum'), Margin=('Spread', lambda m: np.sqrt((m ** 2).sum())))
     everyone, rookies = df.groupby('Team'), df[df['Rookie']].groupby('Team')
     teams['Players'] = everyone.size()
     teams['Short'] = everyone['Short_Deal'].sum()

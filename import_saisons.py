@@ -10,6 +10,7 @@ import urllib.request
 from html import unescape
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 BASE = Path(__file__).resolve().parent
@@ -18,10 +19,16 @@ PAGES = DATA / 'pages'
 SITE = 'https://www.basketball-reference.com'
 DELAY = 3  # secondes entre deux pages, demandé par le robots.txt du site
 FIRST, CURRENT = 2018, 2027
+WEIGHTS = (5, 4, 3)  # poids de la saison, de la précédente et de celle d'avant dans le niveau récent
 TEAMS = ('ATL BOS BRK CHI CHO CLE DAL DEN DET GSW HOU IND LAC LAL MEM MIA MIL MIN NOP NYK '
          'OKC ORL PHI PHO POR SAC SAS TOR UTA WAS').split()
-STATS = {'age': 'Age', 'games': 'G', 'mp_per_g': 'MP', 'pts_per_g': 'PTS', 'trb_per_g': 'TRB',
-         'ast_per_g': 'AST', 'stl_per_g': 'STL', 'blk_per_g': 'BLK', 'fg_pct': 'FG%', 'fg3_pct': '3P%'}
+STATS = {'age': 'Age', 'games': 'G', 'games_started': 'GS', 'mp_per_g': 'MP', 'pts_per_g': 'PTS', 'trb_per_g': 'TRB',
+         'orb_per_g': 'ORB', 'drb_per_g': 'DRB', 'ast_per_g': 'AST', 'stl_per_g': 'STL', 'blk_per_g': 'BLK',
+         'fg_pct': 'FG%', 'fg3_pct': '3P%'}
+ADVANCED = {'mp': 'MIN', 'ts_pct': 'TS%', 'dbpm': 'DBPM'}  # minutes totales, adresse réelle, impact défensif
+# Moyennes pondérées par les minutes, et totaux ramenés à une saison de 82 matchs.
+RATES = ['MP', 'PTS', 'ORB', 'DRB', 'AST', 'TS%', 'STL', 'BLK', 'DBPM', 'DRTG']
+VOLUMES = ['MIN', 'GS']
 MINIMUM_SHARE = 0.0082  # le salaire annuel minimum d'un débutant vaut 0,823 % du plafond chaque saison
 
 
@@ -56,7 +63,11 @@ def dollars(series):
 
 
 def season_stats(year):
-    raw = read_table(page(f'stats_{year}.html', f'leagues/NBA_{year}_per_game.html'), 'per_game_stats')
+    """Statistiques d'une saison, défense comprise : trois tableaux du site, une ligne par joueur."""
+    def table(name, path, table_id):
+        return read_table(page(f'{name}_{year}.html', f'leagues/NBA_{year}_{path}.html'), table_id)
+
+    raw = table('stats', 'per_game', 'per_game_stats')
     # Joueur transféré : la première ligne est son total, la dernière l'équipe où il a fini.
     last_team = raw.groupby('id')['team_name_abbr'].last()
     raw = raw.drop_duplicates('id')
@@ -64,7 +75,42 @@ def season_stats(year):
                             Pos=raw['pos'].str.split('-').str[0])
     for stat, column in STATS.items():
         df[column] = pd.to_numeric(raw[stat], errors='coerce')
+
+    advanced = table('advanced', 'advanced', 'advanced').drop_duplicates('id').set_index('id')
+    for stat, column in ADVANCED.items():
+        df[column] = pd.to_numeric(df['id'].map(advanced[stat]), errors='coerce')
+    # Points encaissés pour 100 possessions, face à la moyenne de la ligue : le jeu s'accélère d'année en année.
+    possessions = table('poss', 'per_poss', 'per_poss').drop_duplicates('id').set_index('id')
+    rating = pd.to_numeric(df['id'].map(possessions['def_rtg']), errors='coerce')
+    known = rating.notna()
+    df['DRTG'] = (rating - np.average(rating[known], weights=df.loc[known, 'MIN'])).round(1)
     return df
+
+
+def recent_level(stats):
+    """Ajoute le niveau du joueur sur trois saisons (colonnes _3), la plus récente pesant le plus.
+
+    Un salaire se négocie sur plusieurs saisons : une blessure ou un début de saison ne suffisent pas à le fixer.
+    Une moyenne compte chaque saison selon ses minutes. Un total (minutes, titularisations) compte zéro pour une
+    saison manquée, sauf avant les débuts du joueur. Aucune saison future n'est utilisée.
+    """
+    keys = ['id', 'Season']
+    length = stats.groupby('Season')['G'].transform('max')  # matchs joués par les équipes à ce stade
+    debut = stats.groupby('id')['Season'].transform('min')
+    table = stats[keys + RATES + VOLUMES].assign(Length=length).set_index(keys)
+    top = {c: 0.0 for c in RATES + VOLUMES}
+    bottom = dict(top)
+    for back, weight in enumerate(WEIGHTS):
+        old = table.reindex(pd.MultiIndex.from_arrays([stats['id'], stats['Season'] - back]))
+        old.index = stats.index
+        for c in RATES:
+            w = (weight * old['MIN']).where(old[c].notna(), 0)
+            top[c], bottom[c] = top[c] + (w * old[c]).fillna(0), bottom[c] + w
+        # Une saison en cours pèse selon son avancement.
+        w = weight * (length / 82 if back == 0 else (stats['Season'] - back >= debut).astype(float))
+        for c in VOLUMES:
+            top[c], bottom[c] = top[c] + w * (old[c] / old['Length'] * 82).fillna(0), bottom[c] + w
+    return stats.assign(**{f'{c}_3': (top[c] / bottom[c]).round(3) for c in top})
 
 
 def season_salaries(year):
@@ -134,7 +180,9 @@ def build():
     # Plusieurs contrats dans la saison : on additionne ce que le joueur a touché.
     paid = paid.groupby(['id', 'Season'], as_index=False)['Salary'].sum()
 
-    df = pd.concat([season_stats(y) for y in seasons], ignore_index=True)
+    # Deux saisons de plus que la première estimable, pour connaître le passé de chaque joueur.
+    df = recent_level(pd.concat([season_stats(y) for y in range(FIRST - 2, CURRENT + 1)], ignore_index=True))
+    df = df[df['Season'] >= FIRST].reset_index(drop=True)
     df = unique_names(df).merge(paid[['id', 'Season', 'Salary']], on=['id', 'Season'], validate='one_to_one')
     rookies = rookie_contracts(paid, first_round(FIRST - 6, CURRENT - 1))
     df = df.merge(rookies, on=['id', 'Season'], how='left', validate='one_to_one')
