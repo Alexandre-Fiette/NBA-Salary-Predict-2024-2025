@@ -153,7 +153,7 @@ def short_name(name):
 # --- Bandeau ---------------------------------------------------------------
 
 # Position de chaque poste sur le demi-terrain, en % (largeur, hauteur).
-SPOTS = {'PG': (50, 74), 'SG': (18, 54), 'SF': (82, 54), 'PF': (76, 21), 'C': (43, 29)}
+SPOTS = {'PG': (50, 74), 'SG': (18, 54), 'SF': (82, 54), 'PF': (80, 16), 'C': (42, 31)}
 
 
 def court(five):
