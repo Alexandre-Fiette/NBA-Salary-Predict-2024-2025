@@ -96,11 +96,13 @@ CSS = """<style>
 .stats .p{width:42%}
 .stats .p div{display:flex;align-items:center;gap:.6rem}
 .stats .p i{display:block;height:8px;background:#1d4ed8;border-radius:0 4px 4px 0;flex:none}
+.roster .n:last-child{padding-right:0}
 .foot{border-top:1px solid #e6e2dc;padding-top:1.25rem;color:#5f6068;font-size:.95rem}
 @media(max-width:760px){
  .hero,.card{grid-template-columns:minmax(0,1fr);gap:0}
  .hero-text{padding:4rem 0 1.25rem}.card{gap:1.25rem}
-  .stTabs [role=tablist]{gap:1.1rem}
+ .stTabs [role=tablist]{gap:1.1rem}
+ .roster .n{padding-right:.6rem}.roster .n small{white-space:normal}.roster td{font-size:.95rem}
  .court i{width:36px;height:36px;font-size:.95rem}.court li{transform:translate(-50%,-18px);gap:3px}.court span{font-size:.92rem;padding:.15rem .5rem}
 }
 </style>""".replace('COURT_LINES', COURT_LINES)
@@ -125,6 +127,11 @@ def team_name(code):
     return TEAMS.get(code, code)
 
 
+def team_nickname(code):
+    """'LAL' -> 'Lakers', pour les graphiques étroits"""
+    return 'Trail Blazers' if code == 'POR' else team_name(code).split()[-1]
+
+
 def verdict(p):
     """Un écart n'est qualifié que s'il dépasse la marge d'erreur du modèle à ce niveau.
 
@@ -139,6 +146,15 @@ def verdict(p):
         return 'Sous-payé', 'under', UNDER
     if p['Difference'] < -p['Margin']:
         return 'Surpayé', 'over', OVER
+    return 'Dans la marge d’erreur', 'fair', NEUTRAL
+
+
+def team_verdict(t):
+    """Même règle que pour un joueur, avec la marge d'erreur de l'équipe."""
+    if t['Difference'] > t['Margin']:
+        return 'Bien dépensé', 'under', UNDER
+    if t['Difference'] < -t['Margin']:
+        return 'Trop dépensé', 'over', OVER
     return 'Dans la marge d’erreur', 'fair', NEUTRAL
 
 
@@ -235,6 +251,50 @@ def player_card(p, season):
         + f'<div class="note">{note}</div></div></section>')
 
 
+def count(n, singular, plural):
+    return f'{int(n)} {singular if n < 2 else plural}'
+
+
+def team_card(t, season):
+    label, css, color = team_verdict(t)
+    gap, margin = money(abs(t['Difference'])), money(t['Margin'])
+    if css == 'fair':
+        note = f'L’écart ({gap}) est plus petit que la marge d’erreur de l’équipe ({margin}) : on ne peut pas conclure.'
+    else:
+        note = f'L’écart dépasse la marge d’erreur de l’équipe ({margin}).'
+        label += f' : {gap} de valeur en plus' if css == 'under' else f' de {gap}'
+    if t['Rookies']:
+        note += (f'<br>À part, {count(t["Rookies"], "contrat rookie coûte", "contrats rookie coûtent")} '
+                 f'{money(t["Rookie_Salary"])}, pour une valeur estimée à {money(t["Rookie_Predicted"])}.')
+    apart = [count(t['Judged'], 'contrat jugé', 'contrats jugés')]
+    if t['Rookies']:
+        apart.append(count(t['Rookies'], 'contrat rookie', 'contrats rookie'))
+    if t['Short']:
+        apart.append(count(t['Short'], 'contrat court', 'contrats courts'))
+    return (
+        f'<section class="card"><div><h2>{escape(team_name(t["Team"]))}</h2>'
+        f'<p>{count(t["Players"], "joueur", "joueurs")} en {season}<br>{", ".join(apart)}</p></div>'
+        f'<div><div class="verdict {css}">{label}</div>'
+        + salary_bars([('Salaires jugés', t['Salary'], INK), ('Estimation', t['Predicted_Salary'], color)])
+        + f'<div class="note">{note}</div></div></section>')
+
+
+def roster_table(players):
+    """Effectif d'une équipe : les contrats jugés d'abord, du plus sous-payé au plus surpayé."""
+    order = players.assign(Apart=players['Rookie'] + 2 * players['Short_Deal']).sort_values(
+        ['Apart', 'Difference'], ascending=[True, False])
+    rows = ''
+    for _, p in order.iterrows():
+        label, css, _ = verdict(p)
+        gap = '' if p['Short_Deal'] else money(p['Difference'], signed=True)
+        rows += (
+            f'<tr><td><b>{escape(p["Player"])}</b><br>{POSITIONS[p["Pos"]]}, {count(p["G"], "match", "matchs")}</td>'
+            f'<td class="n">{money(p["Salary"])}</td><td class="n">{money(p["Predicted_Salary"])}</td>'
+            f'<td class="n"><span class="{css}">{gap}</span><small>{label}</small></td></tr>')
+    return ('<table class="stats roster"><thead><tr><th>Joueur</th><th class="n">Salaire</th><th class="n">Estimation</th>'
+            f'<th class="n">Écart</th></tr></thead><tbody>{rows}</tbody></table>')
+
+
 def percentile(ref, p, feature):
     """Part des joueurs du même poste (en %) que ce joueur égale ou dépasse."""
     values = ref[feature].dropna()
@@ -328,6 +388,39 @@ def salary_scatter(df, x, x_title, metrics, limit, n_labels=3, market=True):
     fig.update_xaxes(title=x_title, range=[-1, top], **axis)
     fig.update_yaxes(title='Estimation du modèle', range=[-1, max(top * .85, df['Predicted_Salary'].max() / 1e6 + 4)], **axis)
     return _style(fig, 540)
+
+
+def team_chart(teams):
+    """Un point par équipe : valeur estimée moins salaires, avec sa marge d'erreur."""
+    names = teams['Team'].map(team_nickname)
+    fig = go.Figure()
+    fig.add_vline(x=0, line=dict(color=INK, width=1))
+    fig.add_vline(x=teams['Difference'].mean() / 1e6, line=dict(color=MUTED, width=1, dash='dash'))
+    labels = teams.apply(lambda t: team_verdict(t)[0], axis=1)
+    for name, color in (('Bien dépensé', UNDER), ('Dans la marge d’erreur', NEUTRAL), ('Trop dépensé', OVER)):
+        part = teams[labels == name]
+        if part.empty:
+            continue
+        fig.add_scatter(
+            x=part['Difference'] / 1e6, y=names[part.index], mode='markers', name=name,
+            marker=dict(size=12, color=color),
+            error_x=dict(array=part['Margin'] / 1e6, color=color, thickness=2, width=0),
+            customdata=[(team_name(t['Team']), money(t['Salary']), money(t['Predicted_Salary']),
+                         money(t['Difference'], signed=True), money(t['Margin'])) for _, t in part.iterrows()],
+            hovertemplate='<b>%{customdata[0]}</b><br>Salaires jugés : %{customdata[1]}<br>Estimation : %{customdata[2]}'
+                          '<br>Écart : %{customdata[3]}, à ± %{customdata[4]} près<extra></extra>')
+    fig.add_scatter(x=[None], y=[None], mode='lines', name='Moyenne des équipes',
+                    line=dict(color=MUTED, width=1, dash='dash'))
+    for name, gap in zip(names, teams['Difference']):
+        fig.add_annotation(x=1, xref='paper', xanchor='left', xshift=8, y=name, text=money(gap, signed=True),
+                           showarrow=False, font=dict(size=13, color=INK))
+    fig.update_yaxes(categoryorder='array', categoryarray=names.tolist(), range=[len(teams) - .4, -.6],
+                     tickmode='linear', showgrid=False, fixedrange=True)
+    fig.update_xaxes(title='Valeur estimée moins salaires', gridcolor=GRID, zeroline=False, ticksuffix=' M$', nticks=6,
+                     fixedrange=True)
+    _style(fig, 860)
+    fig.update_layout(margin_r=80)
+    return fig
 
 
 def explanation_chart(player, explanation):
