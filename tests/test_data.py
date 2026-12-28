@@ -89,3 +89,15 @@ def test_bareme_rookie_confirme_par_les_salaires(df):
     d = df[df['Rookie']].assign(key=lambda x: x['Player'].map(name_key)).merge(bareme[['key', 'Scale_Salary']], on='key')
     # Springer et Roddy, coupés puis signés ailleurs en cours de saison, ont touché un peu plus.
     assert (d['Salary'] == d['Scale_Salary']).sum() == 108
+
+
+def test_contrats_courts_sous_le_minimum_annuel(df):
+    assert df['Short_Deal'].sum() == 57
+    assert df.loc[df['Short_Deal'], 'Salary'].max() < 1_157_153
+    assert not (df['Short_Deal'] & df['Rookie']).any()
+
+
+def test_marge_croissante_avec_l_estimation():
+    pred = pd.read_csv(BASE / 'nba_predictions.csv').sort_values('Predicted_Salary')
+    assert pred['Margin'].is_monotonic_increasing
+    assert pred['Margin'].min() > 0

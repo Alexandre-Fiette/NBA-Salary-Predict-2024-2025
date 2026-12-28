@@ -48,10 +48,20 @@ def out_of_fold(X, y, rookie):
     return runs, base, contributions
 
 
+def margin_curve(predicted, errors, n_groups=5):
+    """Erreur moyenne selon le niveau de l'estimation, de la plus basse à la plus haute.
+
+    On part de l'estimation et non du salaire : c'est la seule valeur connue pour tout joueur.
+    """
+    groups = pd.qcut(predicted, n_groups, labels=False)
+    levels = pd.DataFrame({'x': predicted, 'e': errors}).groupby(groups).mean()
+    return levels['x'].tolist(), np.maximum.accumulate(levels['e']).tolist()
+
+
 def compute_metrics(y, runs):
-    """Scores moyens des répétitions, et erreur d'une référence naïve (contrats négociés)."""
+    """Scores moyens des répétitions, et erreur d'une référence naïve (contrats d'une saison entière)."""
     return {
-        'n_market': len(y),
+        'n_judged': len(y),
         'mae': float(np.mean([mean_absolute_error(y, run) for run in runs.T])),
         'r2': float(np.mean([r2_score(y, run) for run in runs.T])),
         'baseline_mae': float(mean_absolute_error(y, np.full(len(y), y.mean()))),
@@ -71,6 +81,11 @@ if __name__ == '__main__':
     runs, base, contributions = out_of_fold(X, y, rookie)
     df['Predicted_Salary'] = runs.mean(axis=1)
     df['Difference'] = df['Predicted_Salary'] - df['Salary']
+
+    # Scores et marge : seulement les contrats négociés d'une saison entière.
+    judged = ~rookie & ~df['Short_Deal'].to_numpy(dtype=bool)
+    levels, margins = margin_curve(df.loc[judged, 'Predicted_Salary'], df.loc[judged, 'Difference'].abs())
+    df['Margin'] = np.interp(df['Predicted_Salary'], levels, margins)
     df.to_csv(BASE / 'nba_predictions.csv', index=False)
 
     explanations = pd.DataFrame(contributions, columns=FEATURES)
@@ -78,11 +93,12 @@ if __name__ == '__main__':
     explanations.insert(0, 'Player', df['Player'])
     explanations.round(0).to_csv(BASE / 'nba_explanations.csv', index=False)
 
-    metrics = {'n_players': len(df), **compute_metrics(y[~rookie], runs[~rookie])}
+    metrics = {'n_players': len(df), 'n_rookies': int(rookie.sum()), 'n_short': int(df['Short_Deal'].sum()),
+               **compute_metrics(y[judged], runs[judged]), 'margin_x': levels, 'margin_y': margins}
     (BASE / 'metrics.json').write_text(json.dumps(metrics, indent=2), encoding='utf-8')
 
     # Modèle final, entraîné sur tous les contrats négociés : pour estimer de NOUVEAUX joueurs seulement.
     joblib.dump(make_model().fit(X[~rookie], y[~rookie]), BASE / 'nba_model.pkl')
 
-    print(f"✅ {metrics['n_market']} contrats négociés | erreur moyenne {metrics['mae'] / 1e6:.1f} M$ "
+    print(f"✅ {metrics['n_judged']} contrats jugés | erreur moyenne {metrics['mae'] / 1e6:.1f} M$ "
           f"(référence naïve {metrics['baseline_mae'] / 1e6:.1f} M$) | R² {metrics['r2']:.2f}")

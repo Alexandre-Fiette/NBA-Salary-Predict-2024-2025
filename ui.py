@@ -2,6 +2,7 @@
 from html import escape
 from urllib.parse import quote
 
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
@@ -63,6 +64,7 @@ CSS = """<style>
 .court span{background:#fff;border-radius:5px;padding:.25rem .65rem;text-align:center;font-weight:600;line-height:1.25;white-space:nowrap}
 .court b{display:block;color:#1d4ed8;font-weight:600}
 .board h3{font:700 1.7rem/1.1 'Barlow Condensed',Barlow,sans-serif;margin:0 0 .35rem;padding:0}
+.board p{color:#5f6068;font-size:.95rem;margin:0 0 .6rem}
 .board ol{list-style:none;margin:0;padding:0}
 .board li{margin:0;padding:.8rem 0;border-top:1px solid #e6e2dc}
 .row-top{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}
@@ -117,16 +119,19 @@ def team_name(code):
     return TEAMS.get(code, code)
 
 
-def verdict(diff, mae, rookie=False):
-    """Un écart n'est qualifié que s'il dépasse l'erreur moyenne du modèle.
+def verdict(p):
+    """Un écart n'est qualifié que s'il dépasse la marge d'erreur du modèle à ce niveau.
 
-    Un contrat rookie est à part : son montant est fixé par le rang de draft.
+    Deux contrats ne sont pas jugés : le rookie, fixé par le rang de draft, et le contrat court,
+    dont le salaire ne couvre pas une saison.
     """
-    if rookie:
+    if p['Rookie']:
         return 'Contrat rookie', 'rookie', ROOKIE
-    if diff > mae:
+    if p['Short_Deal']:
+        return 'Contrat court, non jugé', 'fair', NEUTRAL
+    if p['Difference'] > p['Margin']:
         return 'Sous-payé', 'under', UNDER
-    if diff < -mae:
+    if p['Difference'] < -p['Margin']:
         return 'Surpayé', 'over', OVER
     return 'Dans la marge d’erreur', 'fair', NEUTRAL
 
@@ -158,25 +163,26 @@ def court(five):
         x, y = SPOTS[p['Pos']]
         players += (
             f'<li style="left:{x}%;top:{y}%"><i>{p["Pos"]}</i><span>{escape(short_name(p["Player"]))}'
-            f'<b>{money(p["Difference"], signed=True)}</b></span></li>')
+            f'<b>manque {money(p["Difference"])}</b></span></li>')
     return f'<ul class="court" aria-label="Le joueur le plus sous-payé à chaque poste">{players}</ul>'
 
 
 def hero(five, metrics):
+    ratio = metrics['baseline_mae'] / metrics['mae']
     return (
         '<section class="hero"><div class="hero-text"><h1>NBA Moneyball</h1>'
-        f'<p>Ce cinq de départ coûte {money(five["Salary"].sum())}. D’après ses statistiques de la saison '
-        f'2024-25, le modèle l’estime à {money(five["Predicted_Salary"].sum())}.</p>'
+        f'<p>Voici le joueur le plus sous-payé à chaque poste. Ensemble, ils gagnent {money(five["Salary"].sum())}, '
+        f'alors que leurs statistiques 2024-25 en valent {money(five["Predicted_Salary"].sum())} selon le modèle.</p>'
         '<dl class="facts">'
-        f'<div><dt>joueurs analysés</dt><dd>{metrics["n_players"]}</dd></div>'
-        f'<div><dt>erreur moyenne du modèle</dt><dd>{money(metrics["mae"])}</dd></div>'
-        f'<div><dt>erreur sans modèle</dt><dd>{money(metrics["baseline_mae"])}</dd></div>'
+        f'<div><dt>contrats jugés, sur {metrics["n_players"]} joueurs</dt><dd>{metrics["n_judged"]}</dd></div>'
+        f'<div><dt>d’écart moyen avec le vrai salaire</dt><dd>{money(metrics["mae"])}</dd></div>'
+        f'<div><dt>plus précis que de prédire le salaire moyen</dt><dd>{decimal(ratio)} fois</dd></div>'
         f'</dl></div>{court(five)}</section>')
 
 
 # --- Blocs HTML -------------------------------------------------------------
 
-def leaderboard(title, players, css, scale):
+def leaderboard(title, note, players, css, scale):
     """Une ligne par joueur : salaire réel (rond vide) relié à l'estimation (rond plein)."""
     color = {'under': UNDER, 'over': OVER, 'rookie': ROOKIE}[css]
     rows = ''
@@ -185,13 +191,13 @@ def leaderboard(title, players, css, scale):
         rows += (
             f'<li><div class="row-top"><div><b>{escape(p["Player"])}</b> '
             f'<span>{escape(p["Team"])}, {POSITIONS[p["Pos"]].lower()}</span></div>'
-            f'<strong class="{css}">{money(p["Difference"], signed=True)}</strong></div>'
+            f'<strong class="{css}">{money(abs(p["Difference"]))}</strong></div>'
             f'<div class="track"><i class="link" style="left:{min(a, b):.1f}%;width:{abs(a - b):.1f}%;background:{color}"></i>'
             f'<i class="dot" style="left:{a:.1f}%"></i><i class="dot est" style="left:{b:.1f}%;background:{color}"></i></div>'
             f'<div class="row-bottom">Payé {money(p["Salary"])}, estimé {money(p["Predicted_Salary"])}</div></li>')
     if not rows:
         rows = '<li>Aucun joueur dans cette sélection.</li>'
-    return f'<div class="board"><h3>{title}</h3><ol>{rows}</ol></div>'
+    return f'<div class="board"><h3>{title}</h3><p>{note}</p><ol>{rows}</ol></div>'
 
 
 def salary_bars(items):
@@ -202,15 +208,18 @@ def salary_bars(items):
         f'{money(value)}</div>' for label, value, color in items) + '</div>'
 
 
-def player_card(p, mae):
-    label, css, color = verdict(p['Difference'], mae, p['Rookie'])
+def player_card(p):
+    label, css, color = verdict(p)
     if css == 'rookie':
         note = (f"Choix n° {int(p['Pick'])} de la draft {int(p['Draft_Year'])} : son salaire est fixé par le barème rookie. "
                 'L’estimation indique ce que ses statistiques vaudraient sur un contrat négocié.')
+    elif p['Short_Deal']:
+        note = 'Son salaire est inférieur au minimum annuel : il ne couvre qu’une partie de la saison, ou un contrat two-way.'
     elif css == 'fair':
-        note = f"L’écart est plus petit que l’erreur moyenne du modèle ({money(mae)}) : on ne peut pas conclure."
+        note = (f"L’écart ({money(abs(p['Difference']))}) est plus petit que la marge d’erreur à ce niveau "
+                f"({money(p['Margin'])}) : on ne peut pas conclure.")
     else:
-        note = f"L’écart dépasse l’erreur moyenne du modèle ({money(mae)})."
+        note = f"L’écart dépasse la marge d’erreur du modèle à ce niveau de salaire ({money(p['Margin'])})."
     gap = '' if css in ('fair', 'rookie') else f' de {money(abs(p["Difference"]))}'
     return (
         f'<section class="card"><div><h2>{escape(p["Player"])}</h2>'
@@ -254,20 +263,31 @@ def rookie_ring(symbol):
     return symbol.endswith('-open')
 
 
-def salary_scatter(df, x, x_title, mae, limit, n_labels=3, split_rookies=True):
-    """Salaire en abscisse, estimation en ordonnée, avec la marge d'erreur autour de l'égalité."""
-    top, m = limit / 1e6, mae / 1e6
+def salary_scatter(df, x, x_title, metrics, limit, n_labels=3, market=True):
+    """Salaire en abscisse, estimation en ordonnée, avec la marge d'erreur autour de l'égalité.
+
+    market=False : graphique de l'Oracle, où tous les joueurs sont comparés.
+    """
+    top = limit / 1e6
+    grid = np.array([0, *metrics['margin_x'], limit])
+    levels = (grid / 1e6).tolist()
+    margins = (np.interp(grid, metrics['margin_x'], metrics['margin_y']) / 1e6).tolist()
     gap = df['Predicted_Salary'] - df[x]
     fig = go.Figure()
-    fig.add_scatter(x=[0, top, top, 0], y=[m, top + m, top - m, -m], fill='toself', mode='none',
+    band_x = [e - m for e, m in zip(levels, margins)] + [e + m for e, m in zip(levels[::-1], margins[::-1])]
+    fig.add_scatter(x=band_x, y=levels + levels[::-1], fill='toself', mode='none',
                     fillcolor='rgba(163,160,153,.18)', name='Marge d’erreur', hoverinfo='skip')
     fig.add_scatter(x=[0, top], y=[0, top], mode='lines', line=dict(color=MUTED, width=1, dash='dash'),
                     hoverinfo='skip', showlegend=False)
-    rookie = df['Rookie'] if split_rookies else pd.Series(False, index=df.index)
+    none = pd.Series(False, index=df.index)
+    rookie, short = (df['Rookie'], df['Short_Deal']) if market else (none, none)
+    judged, mae = ~rookie & ~short, df['Margin']
+    above, below = ('Sous-payé', 'Surpayé') if market else ('Estimé trop haut', 'Estimé trop bas')
     groups = [('Contrat rookie', rookie, ROOKIE, 'circle-open'),
-              ('Dans la marge', ~rookie & (gap.abs() <= mae), NEUTRAL, 'circle'),
-              ('Estimé plus haut', ~rookie & (gap > mae), UNDER, 'circle'),
-              ('Estimé plus bas', ~rookie & (gap < -mae), OVER, 'circle')]
+              ('Contrat court', short, NEUTRAL, 'circle-open'),
+              ('Dans la marge', judged & (gap.abs() <= mae), NEUTRAL, 'circle'),
+              (above, judged & (gap > mae), UNDER, 'circle'),
+              (below, judged & (gap < -mae), OVER, 'circle')]
     for name, mask, color, symbol in groups:
         part = df[mask]
         if part.empty:
@@ -280,10 +300,10 @@ def salary_scatter(df, x, x_title, mae, limit, n_labels=3, split_rookies=True):
                         zip(part['Player'], part['Team'], part[x], part['Predicted_Salary'])],
             hovertemplate='<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Salaire : %{customdata[2]}'
                           '<br>Estimation : %{customdata[3]}<extra></extra>')
-    gap = gap[~rookie]
+    gap = gap[judged]
     for idx, dy in ((gap.nlargest(n_labels).index, 13), (gap.nsmallest(n_labels).index, -13)):
         for i in idx:
-            if abs(gap[i]) > mae:
+            if abs(gap[i]) > mae[i]:
                 fig.add_annotation(x=df.at[i, x] / 1e6, y=df.at[i, 'Predicted_Salary'] / 1e6, yshift=dy,
                                    text=escape(short_name(df.at[i, 'Player'])), showarrow=False,
                                    font=dict(size=13, color=INK))

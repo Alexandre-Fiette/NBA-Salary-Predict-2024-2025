@@ -6,6 +6,7 @@ from pathlib import Path
 import pandas as pd
 
 BASE = Path(__file__).resolve().parent
+FULL_YEAR_MIN = 1_157_153  # plus petit salaire annuel de la NBA en 2024-25
 STATS_COLS = ['Player', 'Age', 'Pos', 'G', 'MP', 'PTS', 'TRB', 'AST', 'STL', 'BLK', 'FG%', '3P%']
 
 
@@ -76,6 +77,8 @@ def build_dataset(base=BASE):
                   validate='one_to_one')
     df = df.merge(rookie_contracts(base), on='key', how='left', validate='one_to_one')
     df['Rookie'] = df['Draft_Year'].notna()
+    # Sous le minimum annuel : contrat de 10 jours, two-way ou signé en cours de saison.
+    df['Short_Deal'] = ~df['Rookie'] & (df['Salary'] < FULL_YEAR_MIN)
     return df.drop(columns='key').astype({'Draft_Year': 'Int64', 'Pick': 'Int64'})
 
 

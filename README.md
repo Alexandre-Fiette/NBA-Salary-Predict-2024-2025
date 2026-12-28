@@ -18,11 +18,11 @@ Cette application compare le salaire 2024-25 de 489 joueurs NBA à celui que leu
 
 ## Résultats
 
-| Mesure sur 379 contrats négociés, joueurs non vus à l'entraînement | Valeur |
+| Mesure sur 322 contrats d'une saison entière, joueurs non vus à l'entraînement | Valeur |
 | --- | --- |
-| Erreur moyenne du modèle | 5,0 M$ |
-| Erreur en prédisant le salaire moyen pour tous | 10,9 M$ |
-| R² | 0,73 |
+| Écart moyen avec le vrai salaire | 5,3 M$ |
+| Écart moyen en prédisant le salaire moyen pour tous | 11,3 M$ |
+| R² | 0,71 |
 
 **Test sur la saison suivante.** 23 joueurs draftés en 2021 sont passés de leur contrat rookie à un nouveau salaire en 2025-26. L'estimation s'en écarte de 6,5 M$ en moyenne, contre 14,6 M$ en reprenant leur salaire 2024-25. L'échantillon est petit, mais le modèle n'avait vu aucun salaire de rookie.
 
@@ -40,7 +40,8 @@ Les points par match sont, de loin, la variable qui pèse le plus dans les estim
 
 - Le modèle ignore les blessures et la défense hors interceptions et contres.
 - Le contrat maximum n'est pas une variable du modèle : il se déduit du salaire, donc il lui donnerait la réponse.
-- Un écart inférieur à 5,0 M$ reste dans la marge d'erreur moyenne du modèle : l'application ne qualifie alors pas le joueur de sous-payé ni de surpayé.
+- La marge d'erreur dépend du niveau de l'estimation : 1,6 M$ pour les plus basses, 8,3 M$ pour les plus hautes. Si l'écart est plus petit, l'application ne juge pas le joueur sous-payé ni surpayé.
+- 57 joueurs ont touché moins que le minimum annuel (contrat de 10 jours, two-way ou signé en cours de saison). Ils restent visibles, mais ne sont pas jugés.
 
 ## Lancer le projet
 
