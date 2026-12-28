@@ -15,7 +15,8 @@ MIN_GAMES = 20  # pour figurer dans les classements et les comparaisons par post
 
 
 @st.cache_data
-def load_data():
+def load_data(version):
+    """version (date des fichiers) invalide le cache quand les données changent."""
     try:
         df = pd.read_csv(BASE / 'nba_predictions.csv')
         explanations = pd.read_csv(BASE / 'nba_explanations.csv').set_index('Player')
@@ -125,7 +126,7 @@ def oracle_tab(df, mae):
 st.set_page_config(page_title='NBA Moneyball', page_icon='🏀', layout='wide')
 st.html(ui.CSS)
 
-data, shap_values, scores = load_data()
+data, shap_values, scores = load_data(tuple(f.stat().st_mtime for f in sorted(BASE.glob('nba_*.csv')) + sorted(BASE.glob('metrics.json'))))
 regulars = data[~data['Rookie'] & (data['G'] >= MIN_GAMES) & (data['Salary'] >= FULL_YEAR_MIN)]
 starters = regulars.sort_values('Difference', ascending=False).drop_duplicates('Pos')
 st.html(ui.hero(starters, scores))
