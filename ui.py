@@ -505,7 +505,7 @@ def explanation_chart(player, explanation):
 
 
 def radar_chart(name, percentiles):
-    labels = [FEATURES[f].replace(' ', '<br>') for f in percentiles]  # deux lignes, pour les écrans étroits
+    labels = [FEATURES[f].replace(' ', '<br>', 1) for f in percentiles]  # deux lignes, pour les écrans étroits
     values = [v or 0 for v in percentiles.values()]
     fig = go.Figure()
     fig.add_scatterpolar(r=[50] * (len(labels) + 1), theta=labels + labels[:1], mode='lines',
