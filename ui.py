@@ -43,16 +43,16 @@ COURT_LINES = quote(
     '<circle cx="250" cy="52" r="9" fill="none" stroke="#d4431c" stroke-width="4"/></svg>')
 
 CSS = """<style>
-.stApp{overflow-x:clip}
 .stMainBlockContainer{max-width:1240px;padding-top:0;padding-bottom:3rem}
 .stAppHeader{background:transparent}
 .stTabs [data-baseweb=tab-list],.stTabs [role=tablist]{gap:1.75rem}
 .stTabs [role=tab] p{font-size:1.1rem;font-weight:600}
 .hero{position:relative;background:#dfae74;color:#17181c;box-shadow:0 0 0 100vmax #dfae74;clip-path:inset(0 -100vmax);
  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:2.5rem;align-items:end;margin-bottom:1rem}
-.hero:before{content:"";position:absolute;inset:0 -100vmax;background:
- repeating-linear-gradient(90deg,rgba(110,60,15,.16) 0 1px,transparent 1px 34px),
- repeating-linear-gradient(90deg,rgba(255,240,210,.09) 0 34px,transparent 34px 102px)}
+/* Les lattes débordent par border-image : contrairement à un bloc plus large que l'écran, cela ne crée pas de défilement horizontal. */
+.hero:before{content:"";position:absolute;inset:0;border:0 solid;border-image:
+ repeating-linear-gradient(90deg,rgba(110,60,15,.16) 0 1px,rgba(255,240,210,.09) 1px 34px,rgba(110,60,15,.16) 34px 35px,transparent 35px 68px,rgba(110,60,15,.16) 68px 69px,transparent 69px 102px)
+ 0 fill/0/0 100vmax}
 .hero>*{position:relative}
 .hero-text{padding:4.5rem 0 2.5rem}
 .hero h1{font:700 clamp(3rem,7vw,5.25rem)/.92 'Barlow Condensed',Barlow,sans-serif;margin:0 0 1.25rem;padding:0;letter-spacing:-.01em;color:inherit}
@@ -96,18 +96,25 @@ CSS = """<style>
 .stats th,.stats td{padding:.6rem 0;border:0;border-bottom:1px solid #e6e2dc;text-align:left;font-size:1rem}
 .stats th{font-weight:500;color:#5f6068;font-size:.92rem}
 .stats .n{text-align:right;font-weight:600;padding-right:1.25rem;white-space:nowrap}
+.stats th.n{white-space:normal}
 .stats .n small{display:block;color:#5f6068;font-size:.9rem;font-weight:400}
 .stats .p{width:42%}
 .stats .p div{display:flex;align-items:center;gap:.6rem}
 .stats .p i{display:block;height:8px;background:#1d4ed8;border-radius:0 4px 4px 0;flex:none}
 .roster .n:last-child{padding-right:0}
 .stats .group{font:700 1.3rem/1.1 'Barlow Condensed',Barlow,sans-serif;color:#17181c;padding-top:1.1rem}
+.steps{margin:0;padding:0 0 0 1.4rem;max-width:46rem}
+.steps li{margin:0 0 .8rem;padding-left:.35rem;line-height:1.5}
+.steps li::marker{font-weight:600;color:#1d4ed8}
+.stats .now td{font-weight:600}
+.season{white-space:nowrap}
 .foot{border-top:1px solid #e6e2dc;padding-top:1.25rem;color:#5f6068;font-size:.95rem}
 @media(max-width:760px){
  .hero,.card{grid-template-columns:minmax(0,1fr);gap:0}
  .hero-text{padding:4rem 0 1.25rem}.card{gap:1.25rem}
- .stTabs [role=tablist]{gap:1.1rem}
- .roster .n{padding-right:.6rem}.roster .n small{white-space:normal}.roster td{font-size:.95rem}
+ .stTabs [role=tablist]{gap:0 1.1rem;flex-wrap:wrap}
+ .stats .n{padding-right:.6rem}.stats .n small{white-space:normal}.stats .n:last-child{padding-right:0}
+ .roster td{font-size:.95rem}
  .court i{width:36px;height:36px;font-size:.95rem}.court li{transform:translate(-50%,-18px);gap:3px}.court span{font-size:.92rem;padding:.15rem .5rem}
 }
 </style>""".replace('COURT_LINES', COURT_LINES)
@@ -342,7 +349,24 @@ def defender_table(players):
 
 
 FOOTER = ('<div class="foot">Conçu et développé par <b>Alexandre Fiette</b>. © 2025, tous droits réservés. '
-          'Données issues de Basketball Reference.</div>')
+          'Données issues de <a href="https://www.basketball-reference.com/">Basketball Reference</a>.</div>')
+
+
+def feature_weights(explanations):
+    """Effet moyen de chaque variable sur les estimations d'une saison, la plus forte d'abord."""
+    weights = explanations.drop(columns='Base').abs().mean().sort_values(ascending=False)
+    return salary_bars([(FEATURES[base_stat(f)], value, UNDER if base_stat(f) not in DEFENSE else ROOKIE)
+                        for f, value in weights.items()])
+
+
+def error_table(metrics, year):
+    """Écart moyen du modèle pour chaque saison ; la saison affichée est en gras."""
+    rows = ''.join(
+        f'<tr{" class=now" if int(y) == year else ""}><td class="season">{season_label(int(y))}</td><td class="n">{m["n_judged"]}</td>'
+        f'<td class="n">{money(m["mae"])}</td><td class="n">{money(m["baseline_mae"])}</td></tr>'
+        for y, m in sorted(metrics.items(), reverse=True))
+    return ('<table class="stats"><thead><tr><th>Saison</th><th class="n">Contrats jugés</th><th class="n">Écart du modèle</th>'
+            f'<th class="n">Écart avec le salaire moyen</th></tr></thead><tbody>{rows}</tbody></table>')
 
 
 def free_agents(players, season):
@@ -361,7 +385,7 @@ def free_agents(players, season):
 def _style(fig, height, **layout):
     fig.update_layout(
         height=height, font=dict(family=FONT, size=14, color=INK), paper_bgcolor='rgba(0,0,0,0)',
-        plot_bgcolor='rgba(0,0,0,0)', margin=dict(l=0, r=10, t=10, b=0), separators=', ',
+        plot_bgcolor='rgba(0,0,0,0)', dragmode=False, margin=dict(l=0, r=10, t=10, b=0), separators=', ',
         hoverlabel=dict(bgcolor='#fff', bordercolor=INK, font=dict(family=FONT, size=14, color=INK)),
         legend=dict(orientation='h', y=1.02, yanchor='bottom', x=0, title=None, font=dict(size=14)), **layout)
     return fig
