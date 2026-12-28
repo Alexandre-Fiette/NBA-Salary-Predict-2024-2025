@@ -47,8 +47,8 @@ def test_filtres_equipe_et_poste(app):
     app.multiselect[1].set_value(['C']).run()
     assert not app.exception
     df = pd.read_csv(BASE / 'nba_predictions.csv')
-    n = ((df['Team'] == 'DEN') & (df['Pos'] == 'C')).sum()
-    assert any(s.value.startswith(f'{n} joueurs') for s in app.subheader)
+    n = ((df['Team'] == 'DEN') & (df['Pos'] == 'C') & ~df['Rookie']).sum()
+    assert any(s.value.startswith(f'{n} contrats négociés') for s in app.subheader)
 
 
 def test_filtres_sans_resultat(app):
@@ -60,6 +60,7 @@ def test_filtres_sans_resultat(app):
 
 def test_verdict_selon_la_marge_d_erreur():
     assert [ui.verdict(d, 4.6)[1] for d in (5, 3, -3, -5)] == ['under', 'fair', 'fair', 'over']
+    assert ui.verdict(30, 4.6, rookie=True)[1] == 'rookie'
 
 
 def test_montants_en_francais():

@@ -1,4 +1,9 @@
-"""Estime chaque salaire avec un modèle qui n'a jamais vu le joueur concerné."""
+"""Estime la valeur de marché de chaque joueur avec un modèle qui ne l'a jamais vu.
+
+Le modèle apprend seulement sur les contrats négociés : le salaire d'un contrat rookie
+est fixé par le rang de draft, pas par les statistiques. Le contrat maximum n'est pas
+une variable : il se déduit du salaire, donc il donnerait la réponse au modèle.
+"""
 import json
 from pathlib import Path
 
@@ -21,7 +26,7 @@ def make_model():
     return RandomForestRegressor(n_estimators=100, random_state=42, n_jobs=-1)
 
 
-def out_of_fold(X, y):
+def out_of_fold(X, y, rookie):
     """Prédit et explique chaque joueur avec des modèles qui ne l'ont pas vu.
 
     Renvoie les prédictions (une colonne par répétition), le point de départ moyen
@@ -34,6 +39,7 @@ def out_of_fold(X, y):
     for seed in range(N_REPEATS):
         folds = KFold(N_FOLDS, shuffle=True, random_state=seed)
         for train, test in folds.split(X):
+            train = train[~rookie[train]]
             model = make_model().fit(X.iloc[train], y.iloc[train])
             runs[test, seed] = model.predict(X.iloc[test])
             explainer = shap.TreeExplainer(model)
@@ -43,9 +49,9 @@ def out_of_fold(X, y):
 
 
 def compute_metrics(y, runs):
-    """Moyenne des scores de chaque répétition, et erreur d'une référence naïve."""
+    """Scores moyens des répétitions, et erreur d'une référence naïve (contrats négociés)."""
     return {
-        'n_players': len(y),
+        'n_market': len(y),
         'mae': float(np.mean([mean_absolute_error(y, run) for run in runs.T])),
         'r2': float(np.mean([r2_score(y, run) for run in runs.T])),
         'baseline_mae': float(mean_absolute_error(y, np.full(len(y), y.mean()))),
@@ -60,7 +66,9 @@ if __name__ == '__main__':
     df = pd.read_csv(path)
     X, y = df[FEATURES].fillna(0), df[TARGET]
 
-    runs, base, contributions = out_of_fold(X, y)
+    rookie = df['Rookie'].to_numpy(dtype=bool)
+
+    runs, base, contributions = out_of_fold(X, y, rookie)
     df['Predicted_Salary'] = runs.mean(axis=1)
     df['Difference'] = df['Predicted_Salary'] - df['Salary']
     df.to_csv(BASE / 'nba_predictions.csv', index=False)
@@ -70,11 +78,11 @@ if __name__ == '__main__':
     explanations.insert(0, 'Player', df['Player'])
     explanations.round(0).to_csv(BASE / 'nba_explanations.csv', index=False)
 
-    metrics = compute_metrics(y, runs)
+    metrics = {'n_players': len(df), **compute_metrics(y[~rookie], runs[~rookie])}
     (BASE / 'metrics.json').write_text(json.dumps(metrics, indent=2), encoding='utf-8')
 
-    # Modèle final, entraîné sur tous les joueurs : pour estimer de NOUVEAUX joueurs seulement.
-    joblib.dump(make_model().fit(X, y), BASE / 'nba_model.pkl')
+    # Modèle final, entraîné sur tous les contrats négociés : pour estimer de NOUVEAUX joueurs seulement.
+    joblib.dump(make_model().fit(X[~rookie], y[~rookie]), BASE / 'nba_model.pkl')
 
-    print(f"✅ {metrics['n_players']} joueurs | erreur moyenne {metrics['mae'] / 1e6:.1f} M$ "
+    print(f"✅ {metrics['n_market']} contrats négociés | erreur moyenne {metrics['mae'] / 1e6:.1f} M$ "
           f"(référence naïve {metrics['baseline_mae'] / 1e6:.1f} M$) | R² {metrics['r2']:.2f}")

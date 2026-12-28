@@ -6,7 +6,7 @@ import pandas as pd
 import plotly.graph_objects as go
 
 INK, MUTED, GRID = '#17181c', '#5f6068', '#e6e2dc'
-UNDER, OVER, NEUTRAL = '#1d4ed8', '#d4431c', '#a3a099'
+UNDER, OVER, NEUTRAL, ROOKIE = '#1d4ed8', '#d4431c', '#a3a099', '#b7791f'
 FONT = 'Barlow, sans-serif'
 
 TEAMS = {
@@ -76,7 +76,7 @@ CSS = """<style>
 .track .dot{width:14px;height:14px;top:0;margin-left:-7px;border-radius:50%;border:3px solid #17181c;background:#fff}
 .track .est{border:0}
 .row-bottom{color:#5f6068;font-size:.92rem}
-.under{color:#1d4ed8}.over{color:#c23a15}.fair{color:#5f6068}
+.under{color:#1d4ed8}.over{color:#c23a15}.fair{color:#5f6068}.rookie{color:#8a5a12}
 .card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:1.5rem 3rem;align-items:end;padding:1rem 0 .5rem}
 .card h2{font:700 clamp(2.4rem,5vw,3.8rem)/.95 'Barlow Condensed',Barlow,sans-serif;margin:0 0 .5rem;padding:0}
 .card p{margin:0;font-size:1.05rem;color:#5f6068}
@@ -117,8 +117,13 @@ def team_name(code):
     return TEAMS.get(code, code)
 
 
-def verdict(diff, mae):
-    """Un écart n'est qualifié que s'il dépasse l'erreur moyenne du modèle."""
+def verdict(diff, mae, rookie=False):
+    """Un écart n'est qualifié que s'il dépasse l'erreur moyenne du modèle.
+
+    Un contrat rookie est à part : son montant est fixé par le rang de draft.
+    """
+    if rookie:
+        return 'Contrat rookie', 'rookie', ROOKIE
     if diff > mae:
         return 'Sous-payé', 'under', UNDER
     if diff < -mae:
@@ -173,7 +178,7 @@ def hero(five, metrics):
 
 def leaderboard(title, players, css, scale):
     """Une ligne par joueur : salaire réel (rond vide) relié à l'estimation (rond plein)."""
-    color = UNDER if css == 'under' else OVER
+    color = {'under': UNDER, 'over': OVER, 'rookie': ROOKIE}[css]
     rows = ''
     for _, p in players.iterrows():
         a, b = p['Salary'] / scale * 100, p['Predicted_Salary'] / scale * 100
@@ -198,12 +203,15 @@ def salary_bars(items):
 
 
 def player_card(p, mae):
-    label, css, color = verdict(p['Difference'], mae)
-    if css == 'fair':
+    label, css, color = verdict(p['Difference'], mae, p['Rookie'])
+    if css == 'rookie':
+        note = (f"Choix n° {int(p['Pick'])} de la draft {int(p['Draft_Year'])} : son salaire est fixé par le barème rookie. "
+                'L’estimation indique ce que ses statistiques vaudraient sur un contrat négocié.')
+    elif css == 'fair':
         note = f"L’écart est plus petit que l’erreur moyenne du modèle ({money(mae)}) : on ne peut pas conclure."
     else:
         note = f"L’écart dépasse l’erreur moyenne du modèle ({money(mae)})."
-    gap = '' if css == 'fair' else f' de {money(abs(p["Difference"]))}'
+    gap = '' if css in ('fair', 'rookie') else f' de {money(abs(p["Difference"]))}'
     return (
         f'<section class="card"><div><h2>{escape(p["Player"])}</h2>'
         f'<p>{escape(team_name(p["Team"]))}<br>{POSITIONS[p["Pos"]]}, {int(p["Age"])} ans, {int(p["G"])} matchs</p></div>'
@@ -242,7 +250,11 @@ def _style(fig, height, **layout):
     return fig
 
 
-def salary_scatter(df, x, x_title, mae, limit, n_labels=3):
+def rookie_ring(symbol):
+    return symbol.endswith('-open')
+
+
+def salary_scatter(df, x, x_title, mae, limit, n_labels=3, split_rookies=True):
     """Salaire en abscisse, estimation en ordonnée, avec la marge d'erreur autour de l'égalité."""
     top, m = limit / 1e6, mae / 1e6
     gap = df['Predicted_Salary'] - df[x]
@@ -251,17 +263,24 @@ def salary_scatter(df, x, x_title, mae, limit, n_labels=3):
                     fillcolor='rgba(163,160,153,.18)', name='Marge d’erreur', hoverinfo='skip')
     fig.add_scatter(x=[0, top], y=[0, top], mode='lines', line=dict(color=MUTED, width=1, dash='dash'),
                     hoverinfo='skip', showlegend=False)
-    groups = [('Dans la marge', gap.abs() <= mae, NEUTRAL), ('Estimé plus haut', gap > mae, UNDER),
-              ('Estimé plus bas', gap < -mae, OVER)]
-    for name, mask, color in groups:
+    rookie = df['Rookie'] if split_rookies else pd.Series(False, index=df.index)
+    groups = [('Contrat rookie', rookie, ROOKIE, 'circle-open'),
+              ('Dans la marge', ~rookie & (gap.abs() <= mae), NEUTRAL, 'circle'),
+              ('Estimé plus haut', ~rookie & (gap > mae), UNDER, 'circle'),
+              ('Estimé plus bas', ~rookie & (gap < -mae), OVER, 'circle')]
+    for name, mask, color, symbol in groups:
         part = df[mask]
+        if part.empty:
+            continue
         fig.add_scatter(
             x=part[x] / 1e6, y=part['Predicted_Salary'] / 1e6, mode='markers', name=name,
-            marker=dict(size=10, color=color, opacity=.8, line=dict(color='#fff', width=1)),
+            marker=dict(size=10, color=color, symbol=symbol, opacity=.8,
+                        line=dict(color=color if rookie_ring(symbol) else '#fff', width=2 if rookie_ring(symbol) else 1)),
             customdata=[(p, team_name(t), money(s), money(e)) for p, t, s, e in
                         zip(part['Player'], part['Team'], part[x], part['Predicted_Salary'])],
             hovertemplate='<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Salaire : %{customdata[2]}'
                           '<br>Estimation : %{customdata[3]}<extra></extra>')
+    gap = gap[~rookie]
     for idx, dy in ((gap.nlargest(n_labels).index, 13), (gap.nsmallest(n_labels).index, -13)):
         for i in idx:
             if abs(gap[i]) > mae:
@@ -275,13 +294,13 @@ def salary_scatter(df, x, x_title, mae, limit, n_labels=3):
 
 
 def explanation_chart(player, explanation):
-    """Cascade : de la moyenne de la ligue à l'estimation, statistique par statistique."""
+    """Cascade : du contrat négocié moyen à l'estimation, statistique par statistique."""
     contrib = explanation.drop('Base')
     contrib = contrib.reindex(contrib.abs().sort_values(ascending=False).index)
     base, total = explanation['Base'], explanation.sum()
     fig = go.Figure(go.Waterfall(
         orientation='h',
-        y=['Moyenne de la ligue'] + [f'{FEATURES[f]} ({format_stat(player, f)})' for f in contrib.index]
+        y=['Moyenne des contrats négociés'] + [f'{FEATURES[f]} ({format_stat(player, f)})' for f in contrib.index]
           + ['Estimation'],
         x=[v / 1e6 for v in (base, *contrib, total)],
         measure=['absolute'] + ['relative'] * len(contrib) + ['total'],

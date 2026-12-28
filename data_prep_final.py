@@ -43,6 +43,14 @@ def one_salary_per_key(df, column):
     return df.drop_duplicates('key')[['key', column]]
 
 
+def rookie_contracts(base=BASE):
+    """Choix du 1er tour 2021-2024 encore sous contrat rookie en 2024-25."""
+    rookies = pd.read_csv(base / 'rookie_contracts.csv', encoding='utf-8')
+    rookies = rookies[rookies['Active_2024_25'] == 1].copy()
+    rookies['key'] = rookies['Player'].map(name_key)
+    return rookies[['key', 'Draft_Year', 'Pick']]
+
+
 def build_dataset(base=BASE):
     stats = pd.read_csv(base / 'stats.csv', encoding='utf-8')
     salaries = pd.read_csv(base / 'salaries.csv', encoding='utf-8')
@@ -66,7 +74,9 @@ def build_dataset(base=BASE):
     df = stats.merge(one_salary_per_key(salaries, 'Salary'), on='key', validate='one_to_one')
     df = df.merge(one_salary_per_key(future, 'Salary_Next_Year'), on='key', how='left',
                   validate='one_to_one')
-    return df.drop(columns='key')
+    df = df.merge(rookie_contracts(base), on='key', how='left', validate='one_to_one')
+    df['Rookie'] = df['Draft_Year'].notna()
+    return df.drop(columns='key').astype({'Draft_Year': 'Int64', 'Pick': 'Int64'})
 
 
 if __name__ == '__main__':

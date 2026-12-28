@@ -9,8 +9,9 @@ import ui
 
 BASE = Path(__file__).resolve().parent
 CHART = dict(width='stretch', config={'displayModeBar': False})
-ROOKIE_AGE = 22  # à cet âge, le salaire dépend surtout du contrat rookie
-MIN_GAMES = 20   # pour figurer dans le cinq de départ et les comparaisons par poste
+LAST_ROOKIE_CLASS = 2021
+FULL_YEAR_MIN = 1_157_153  # plus petit salaire annuel 2024-25 ; en dessous, contrat de quelques semaines
+MIN_GAMES = 20  # pour figurer dans les classements et les comparaisons par poste
 
 
 @st.cache_data
@@ -46,21 +47,26 @@ def market_tab(df, mae):
         st.info('Aucun joueur ne correspond à ces filtres. Élargis la sélection.')
         return
 
-    under, over = (view['Difference'] > mae).sum(), (view['Difference'] < -mae).sum()
-    st.subheader(f'{len(view)} joueurs : {under} semblent sous-payés, {over} surpayés' if len(view) > 1
-                 else view['Player'].iloc[0])
+    market_deals = view[~view['Rookie']]
+    under, over = (market_deals['Difference'] > mae).sum(), (market_deals['Difference'] < -mae).sum()
+    st.subheader(f'{len(market_deals)} contrats négociés : {under} joueurs semblent sous-payés, {over} surpayés')
     st.plotly_chart(ui.salary_scatter(view, 'Salary', 'Salaire 2024-25', mae, 60e6), **CHART)
     st.caption('Sur la diagonale, le salaire correspond aux statistiques. Dans la bande grise, '
-               "l'écart est trop faible pour conclure.")
+               "l'écart est trop faible pour conclure. Les contrats rookie sont à part, car leur montant "
+               'est fixé par le rang de draft.')
 
-    experienced = view[view['Age'] > ROOKIE_AGE]
-    left, right = st.columns(2, gap='large')
+    regulars = view[(view['G'] >= MIN_GAMES) & (view['Salary'] >= FULL_YEAR_MIN)]
+    negotiated, rookies = regulars[~regulars['Rookie']], regulars[regulars['Rookie']]
+    left, right, third = st.columns(3, gap='large')
     left.html(ui.leaderboard('Les plus sous-payés',
-                             experienced[experienced['Difference'] > 0].nlargest(5, 'Difference'), 'under', 60e6))
+                             negotiated[negotiated['Difference'] > 0].nlargest(5, 'Difference'), 'under', 60e6))
     right.html(ui.leaderboard('Les plus surpayés',
-                              experienced[experienced['Difference'] < 0].nsmallest(5, 'Difference'), 'over', 60e6))
-    st.caption(f'Rond vide : salaire réel. Rond plein : estimation. Ces deux listes excluent les joueurs de '
-               f'{ROOKIE_AGE} ans et moins, souvent sous contrat rookie.')
+                              negotiated[negotiated['Difference'] < 0].nsmallest(5, 'Difference'), 'over', 60e6))
+    third.html(ui.leaderboard('Les rookies les plus rentables',
+                              rookies[rookies['Difference'] > 0].nlargest(5, 'Difference'), 'rookie', 60e6))
+    st.caption(f'Rond vide : salaire réel. Rond plein : estimation. Joueurs ayant disputé au moins {MIN_GAMES} matchs, '
+               'hors contrats de quelques semaines. '
+               'Un contrat rookie couvre les quatre premières saisons des choix du premier tour de draft.')
 
 
 def player_tab(df, explanations, mae):
@@ -86,18 +92,24 @@ def player_tab(df, explanations, mae):
 
 def oracle_tab(df, mae):
     future = df[df['Salary_Next_Year'] > 0]
-    model_error = (future['Salary_Next_Year'] - future['Predicted_Salary']).abs().mean()
-    naive_error = (future['Salary_Next_Year'] - future['Salary']).abs().mean()
+    # Draftés en 2021 : leur contrat rookie se termine, 2025-26 est leur premier salaire négocié.
+    leavers = future[future['Draft_Year'] == LAST_ROOKIE_CLASS]
+    model_error = (leavers['Salary_Next_Year'] - leavers['Predicted_Salary']).abs().mean()
+    naive_error = (leavers['Salary_Next_Year'] - leavers['Salary']).abs().mean()
 
-    st.subheader("L'estimation annonce-t-elle le salaire de la saison suivante ?")
-    st.write(f"Pas vraiment. Sur {len(future)} joueurs, l'estimation s'écarte en moyenne de "
-             f"{ui.money(model_error)} du salaire 2025-26. Reprendre simplement le salaire 2024-25 donne "
-             f"{ui.money(naive_error)}, car beaucoup de contrats étaient déjà signés.")
-    st.plotly_chart(ui.salary_scatter(future, 'Salary_Next_Year', 'Salaire 2025-26', mae, 72e6), **CHART)
+    st.subheader('Le modèle a-t-il vu venir les premiers vrais contrats ?')
+    st.write(f"En 2025-26, {len(leavers)} joueurs draftés en {LAST_ROOKIE_CLASS} sortent de leur contrat rookie. Le modèle "
+             f"n'a appris ni leur salaire ni celui des autres rookies. Son estimation s'écarte en moyenne de "
+             f"{ui.money(model_error)} de leur nouveau salaire, contre {ui.money(naive_error)} si l'on "
+             "reprend leur salaire 2024-25.")
+    st.plotly_chart(ui.salary_scatter(leavers, 'Salary_Next_Year', 'Salaire 2025-26', mae, 55e6,
+                                      n_labels=2, split_rookies=False), **CHART)
+    st.caption("L'échantillon est petit : le résultat est encourageant, pas définitif. Les autres joueurs ne sont pas "
+               'dans ce test, car beaucoup avaient déjà signé leur contrat 2025-26.')
 
     st.subheader("L'évolution d'un joueur")
     names = sorted(future['Player'])
-    name = st.selectbox('Joueur', names, index=names.index('Austin Reaves'), key='oracle')
+    name = st.selectbox('Joueur', names, index=names.index('Franz Wagner'), key='oracle')
     p = future[future['Player'] == name].iloc[0]
     st.html(ui.salary_bars([('Salaire 2024-25', p['Salary'], ui.INK),
                             ('Estimation', p['Predicted_Salary'], ui.UNDER),
@@ -114,7 +126,7 @@ st.set_page_config(page_title='NBA Moneyball', page_icon='🏀', layout='wide')
 st.html(ui.CSS)
 
 data, shap_values, scores = load_data()
-regulars = data[(data['Age'] > ROOKIE_AGE) & (data['G'] >= MIN_GAMES)]
+regulars = data[~data['Rookie'] & (data['G'] >= MIN_GAMES) & (data['Salary'] >= FULL_YEAR_MIN)]
 starters = regulars.sort_values('Difference', ascending=False).drop_duplicates('Pos')
 st.html(ui.hero(starters, scores))
 
