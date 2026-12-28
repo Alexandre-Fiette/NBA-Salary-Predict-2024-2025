@@ -19,6 +19,7 @@ st.set_page_config(page_title="NBA Oracle", page_icon="🔮", layout="wide")
 def load_data():
     try:
         df = pd.read_csv(BASE / 'nba_predictions.csv')
+        explanations = pd.read_csv(BASE / 'nba_explanations.csv').set_index('Player')
         metrics = json.loads((BASE / 'metrics.json').read_text(encoding='utf-8'))
     except FileNotFoundError as e:
         st.error(f"⚠️ Fichier manquant : {Path(e.filename).name}. "
@@ -33,10 +34,47 @@ def load_data():
 
     avg_league_norm = df[[f'{c}_norm' for c in stats_cols]].mean()
 
-    return df, avg_league_norm, metrics
+    return df, avg_league_norm, metrics, explanations
 
-df, avg_league, metrics = load_data()
+df, avg_league, metrics, explanations = load_data()
 mae = metrics['mae'] / 1e6
+
+FEATURE_LABELS = {
+    'Age': 'Âge', 'G': 'Matchs joués', 'PTS': 'Points', 'TRB': 'Rebonds', 'AST': 'Passes',
+    'STL': 'Interceptions', 'BLK': 'Contres', 'FG%': 'Adresse aux tirs', '3P%': 'Adresse à 3 points',
+}
+
+
+def format_stat(player, feature):
+    value = player[feature]
+    if pd.isna(value):
+        return "aucun tir"
+    if '%' in feature:
+        return f"{value * 100:.1f}%"
+    return f"{value:.0f}" if feature in ('Age', 'G') else f"{value:.1f}"
+
+
+def explanation_chart(player, explanation):
+    """Cascade : de la moyenne de la ligue à l'estimation, statistique par statistique."""
+    contrib = explanation.drop('Base') / 1e6
+    contrib = contrib.reindex(contrib.abs().sort_values(ascending=False).index)
+    base, total = explanation['Base'] / 1e6, explanation.sum() / 1e6
+    fig = go.Figure(go.Waterfall(
+        orientation='h',
+        y=['Moyenne de la ligue'] + [f"{FEATURE_LABELS[f]} ({format_stat(player, f)})" for f in contrib.index]
+          + ['Estimation'],
+        x=[base, *contrib, total],
+        measure=['absolute'] + ['relative'] * len(contrib) + ['total'],
+        text=[f"${base:.1f}M"] + ["≈ 0" if abs(c) < 0.05 else f"{c:+.1f}M" for c in contrib] + [f"${total:.1f}M"],
+        textposition='outside', cliponaxis=False,
+        increasing_marker_color='#2a78d6', decreasing_marker_color='#e34948',
+        totals_marker_color='#898781', connector_line=dict(color='#898781', width=1),
+        hovertemplate='%{y} : %{text}<extra></extra>',
+    ))
+    fig.update_layout(height=430, margin=dict(l=0, r=50, t=10, b=0), showlegend=False,
+                      yaxis=dict(autorange='reversed'), xaxis_title='Salaire estimé (M$)')
+    return fig
+
 
 # ==========================================
 # 3. SIDEBAR
@@ -147,6 +185,22 @@ with tab_scout:
         c2.metric("Valeur Estimée", f"${p_data['Predicted_Salary']/1e6:.1f}M", delta=f"{diff:.1f}M")
         if abs(diff) < mae:
             st.caption(f"⚠️ Écart inférieur à l'erreur moyenne du modèle (${mae:.1f}M) : verdict à prendre avec prudence.")
+
+    st.markdown("---")
+
+    st.subheader("🧠 Pourquoi cette estimation ?")
+    explanation = explanations.loc[selected_player]
+    contrib = explanation.drop('Base')
+    up, down = contrib.idxmax(), contrib.idxmin()
+    parts = []
+    if contrib[up] > 0:
+        parts.append(f"ce qui augmente le plus l'estimation : **{FEATURE_LABELS[up].lower()}** (+${contrib[up]/1e6:.1f}M)")
+    if contrib[down] < 0:
+        parts.append(f"ce qui la réduit le plus : **{FEATURE_LABELS[down].lower()}** (-${abs(contrib[down])/1e6:.1f}M)")
+    st.markdown(f"Pour {selected_player}, " + " ; ".join(parts) + ".")
+    st.plotly_chart(explanation_chart(p_data, explanation), width="stretch")
+    st.caption("En bleu, les statistiques qui augmentent l'estimation ; en rouge, celles qui la réduisent (valeurs SHAP). "
+               "Elles décrivent le raisonnement du modèle, pas la cause réelle du salaire.")
 
     st.markdown("---")
     

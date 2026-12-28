@@ -60,3 +60,11 @@ def test_predictions_a_jour_et_hors_echantillon(df):
     assert pred['Player'].tolist() == df['Player'].tolist()
     # Sur les données d'entraînement, l'erreur tomberait vers 1,5 M$.
     assert pred['Difference'].abs().mean() > 3e6
+
+
+def test_explications_retombent_sur_les_predictions():
+    pred = pd.read_csv(BASE / 'nba_predictions.csv').set_index('Player')
+    expl = pd.read_csv(BASE / 'nba_explanations.csv').set_index('Player')
+    assert expl.index.tolist() == pred.index.tolist()
+    ecart = (expl.sum(axis=1) - pred['Predicted_Salary']).abs()
+    assert ecart.max() < 100  # arrondi au dollar par variable

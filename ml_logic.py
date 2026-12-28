@@ -5,9 +5,10 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
+import shap
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, r2_score
-from sklearn.model_selection import KFold, cross_val_predict
+from sklearn.model_selection import KFold
 
 BASE = Path(__file__).resolve().parent
 FEATURES = ['Age', 'G', 'PTS', 'TRB', 'AST', 'STL', 'BLK', 'FG%', '3P%']
@@ -21,12 +22,24 @@ def make_model():
 
 
 def out_of_fold(X, y):
-    """Une colonne de prédictions hors échantillon par répétition."""
-    return np.column_stack([
-        cross_val_predict(make_model(), X, y,
-                          cv=KFold(N_FOLDS, shuffle=True, random_state=seed))
-        for seed in range(N_REPEATS)
-    ])
+    """Prédit et explique chaque joueur avec des modèles qui ne l'ont pas vu.
+
+    Renvoie les prédictions (une colonne par répétition), le point de départ moyen
+    et la contribution SHAP moyenne de chaque variable, en dollars.
+    Pour chaque joueur : départ + somme des contributions = prédiction moyenne.
+    """
+    runs = np.zeros((len(X), N_REPEATS))
+    base = np.zeros(len(X))
+    contributions = np.zeros(X.shape)
+    for seed in range(N_REPEATS):
+        folds = KFold(N_FOLDS, shuffle=True, random_state=seed)
+        for train, test in folds.split(X):
+            model = make_model().fit(X.iloc[train], y.iloc[train])
+            runs[test, seed] = model.predict(X.iloc[test])
+            explainer = shap.TreeExplainer(model)
+            contributions[test] += explainer.shap_values(X.iloc[test]) / N_REPEATS
+            base[test] += np.ravel(explainer.expected_value)[0] / N_REPEATS
+    return runs, base, contributions
 
 
 def compute_metrics(y, runs):
@@ -47,10 +60,15 @@ if __name__ == '__main__':
     df = pd.read_csv(path)
     X, y = df[FEATURES].fillna(0), df[TARGET]
 
-    runs = out_of_fold(X, y)
+    runs, base, contributions = out_of_fold(X, y)
     df['Predicted_Salary'] = runs.mean(axis=1)
     df['Difference'] = df['Predicted_Salary'] - df['Salary']
     df.to_csv(BASE / 'nba_predictions.csv', index=False)
+
+    explanations = pd.DataFrame(contributions, columns=FEATURES)
+    explanations.insert(0, 'Base', base)
+    explanations.insert(0, 'Player', df['Player'])
+    explanations.round(0).to_csv(BASE / 'nba_explanations.csv', index=False)
 
     metrics = compute_metrics(y, runs)
     (BASE / 'metrics.json').write_text(json.dumps(metrics, indent=2), encoding='utf-8')

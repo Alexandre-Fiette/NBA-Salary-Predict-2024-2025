@@ -26,3 +26,11 @@ def test_jokic_dans_oracle(app):
 def test_tops_sans_doublon(app):
     names = [m.value for m in app.markdown if m.value.startswith('**') and m.value.endswith(')')]
     assert len(names) == 10 and len(set(names)) == 10
+
+
+# Profils variés, dont Ben Simmons, sans tir à 3 points.
+@pytest.mark.parametrize('player', ['Nikola Jokic', 'Ben Simmons', 'Tidjane Salaün'])
+def test_fiche_joueur_expliquee(app, player):
+    app.selectbox[0].set_value(player).run()
+    assert not app.exception
+    assert any(m.value.startswith(f'Pour {player}, ') for m in app.markdown)
