@@ -11,6 +11,7 @@ Cette application compare le salaire des joueurs NBA à celui que leurs statisti
 ## Ce que montre l'application
 
 - **Marché** : les joueurs les plus sous-payés et surpayés selon le modèle, avec des filtres par équipe, poste, âge et salaire. Les contrats rookie sont présentés à part.
+- **Équipes** : pour chaque équipe, la valeur estimée de ses contrats comparée à ce qu'elle les paie, avec sa marge d'erreur, puis le détail de l'effectif. Les contrats rookie et courts sont comptés à part.
 - **Fiche joueur** : la contribution de chaque statistique à l'estimation, et le profil du joueur face aux autres joueurs de son poste.
 - **Oracle** : pour une saison passée, l'estimation comparée au premier salaire négocié des joueurs qui sortent de leur contrat rookie. Pour la saison en cours, la valeur estimée des joueurs sans contrat connu pour 2027-28.
 
@@ -51,6 +52,7 @@ Les points par match sont, de loin, la variable qui pèse le plus dans les estim
 - Le contrat maximum n'est pas une variable du modèle : il se déduit du salaire, donc il lui donnerait la réponse.
 - La marge d'erreur dépend du niveau de l'estimation. Si l'écart est plus petit, l'application ne juge pas le joueur sous-payé ni surpayé.
 - Un joueur payé moins que le minimum annuel (contrat de 10 jours, two-way ou signé en cours de saison) reste visible, mais n'est pas jugé.
+- Le classement des équipes ne mesure pas la qualité de leur gestion : les mêmes contrats répartis au hasard entre les équipes donneraient des écarts aussi grands. Un joueur transféré est compté dans sa dernière équipe, avec tout son salaire.
 - Les contrats rookie sont repérés par une règle (choix du premier tour, quatre premières saisons, salaire qui ne baisse pas). Elle retrouve les 110 contrats rookie connus de 2024-25.
 
 ## Lancer le projet
@@ -79,7 +81,8 @@ pytest
 | `ml_logic.py` | Réglages du modèle et de la marge, et première version de l'évaluation |
 | `import_saisons.py` | Télécharge les saisons et écrit `donnees/saisons.csv` |
 | `saisons.py` | Estime chaque saison, puis écrit les prévisions, les explications et les scores |
-| `app_nba.py` | Application Streamlit : les trois onglets |
+| `equipes.py` | Bilan de chaque équipe et sa marge d'erreur |
+| `app_nba.py` | Application Streamlit : les quatre onglets |
 | `ui.py` | Styles, blocs HTML et graphiques |
 | `rookie_contracts.csv` | Choix du premier tour 2021 à 2024 et leur salaire 2024-25 selon le barème |
 | `tests/` | Tests des données et de l'interface |

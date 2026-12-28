@@ -94,3 +94,12 @@ def test_verdict_selon_la_marge_d_erreur():
 def test_montants_en_francais():
     assert ui.money(27668130) == '27,7\xa0M$'
     assert ui.money(-1200000, signed=True) == '−1,2\xa0M$'
+
+
+def test_equipe_gardee_au_changement_de_saison(app):
+    app.selectbox(key='equipe').set_value('LAL').run()
+    assert '<h2>Los Angeles Lakers</h2>' in html(app)
+    choose(app, 2023)
+    assert not app.exception
+    assert app.selectbox(key='equipe').value == 'LAL'
+    assert '<h2>Los Angeles Lakers</h2>' in html(app)

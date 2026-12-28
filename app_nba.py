@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 
 import ui
+from equipes import team_balance
 from ui import season_label
 
 DATA = Path(__file__).resolve().parent / 'donnees'
@@ -83,6 +84,37 @@ def market_tab(df, metrics, season):
     st.caption(f'Rond vide : salaire réel. Rond plein : estimation. Joueurs ayant disputé au moins {min_games(df)} matchs, '
                'hors contrats courts. '
                'Un contrat rookie couvre les quatre premières saisons des choix du premier tour de draft.')
+
+
+def team_tab(df, season):
+    teams = team_balance(df)
+    verdicts = teams.apply(lambda t: ui.team_verdict(t)[1], axis=1).value_counts()
+    st.subheader(f"{verdicts.get('under', 0)} équipes ont bien dépensé, {verdicts.get('over', 0)} ont trop dépensé, "
+                 f"{verdicts.get('fair', 0)} sont dans la marge")
+    st.write("Pour chaque équipe, l'écart entre ce que valent ses contrats selon le modèle et ce qu'elle les paie. "
+             'Les contrats rookie et les contrats courts ne comptent pas dans cet écart.')
+    st.plotly_chart(ui.team_chart(teams), **CHART)
+    mean = teams['Difference'].mean()
+    if abs(mean) >= 5e6:
+        # Le modèle voit toute la ligue trop haut ou trop bas : une partie des verdicts vient de là.
+        relative = teams['Difference'] - mean
+        st.write(f"**À lire avec prudence.** En {season}, le modèle estime les contrats de toute la ligue plus "
+                 f"{'haut' if mean > 0 else 'bas'} que les salaires, de {ui.money(abs(mean))} par équipe en moyenne. "
+                 f"Par rapport à cette moyenne (ligne pointillée), {(relative > teams['Margin']).sum()} équipes ont bien "
+                 f"dépensé et {(relative < -teams['Margin']).sum()} ont trop dépensé.")
+    st.caption("Le trait autour de chaque point est la marge d'erreur de l'équipe : s'il touche zéro, on ne peut pas "
+               'conclure. Ce classement décrit les contrats, il ne prouve pas qu’une équipe est mieux gérée : '
+               'les mêmes contrats répartis au hasard donneraient des écarts aussi grands. '
+               'Un joueur blessé, donc peu utilisé, est estimé bas et pèse sur son équipe.')
+
+    names = sorted(teams['Team'], key=ui.team_name)
+    if st.session_state.get('equipe') not in names:
+        st.session_state['equipe'] = teams.at[0, 'Team']
+    code = st.selectbox('Équipe', names, format_func=ui.team_name, key='equipe')
+    st.html(ui.team_card(teams[teams['Team'] == code].iloc[0], season))
+    st.html(ui.roster_table(df[df['Team'] == code]))
+    st.caption('Un joueur transféré est compté dans sa dernière équipe de la saison, avec tout son salaire. '
+               "Les joueurs qui n'ont disputé aucun match n'apparaissent pas : le total diffère de la masse salariale officielle.")
 
 
 def player_select(df, default, key):
@@ -179,9 +211,11 @@ else:
     st.write(f"**Vérification.** Le modèle a appris sur les saisons d'avant {season}, et sur d'autres joueurs "
              "que celui qu'il estime. Ses estimations sont ensuite comparées aux vrais salaires.")
 
-market, scout, oracle = st.tabs(['Marché', 'Fiche joueur', f'Oracle {season_label(year + 1)}'])
+market, team, scout, oracle = st.tabs(['Marché', 'Équipes', 'Fiche joueur', f'Oracle {season_label(year + 1)}'])
 with market:
     market_tab(df, metrics, season)
+with team:
+    team_tab(df, season)
 with scout:
     player_tab(df, shap_values.loc[year], season)
 with oracle:
