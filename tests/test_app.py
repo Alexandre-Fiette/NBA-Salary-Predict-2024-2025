@@ -1,36 +1,67 @@
+import sys
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-APP = Path(__file__).resolve().parents[1] / 'app_nba.py'
+BASE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BASE))
+
+import ui  # noqa: E402
 
 
-@pytest.fixture(scope='module')
+@pytest.fixture
 def app():
-    return AppTest.from_file(str(APP), default_timeout=60).run()
+    return AppTest.from_file(str(BASE / 'app_nba.py'), default_timeout=60).run()
+
+
+def html(app):
+    return ' '.join(e.proto.body for e in app.get('html'))
 
 
 def test_app_demarre_sans_exception(app):
     assert not app.exception
-
-
-def test_aucun_texte_parasite(app):
-    assert not any('python.exe' in m.value for m in app.markdown)
+    assert 'NBA Moneyball' in html(app)
 
 
 def test_jokic_dans_oracle(app):
-    assert 'Nikola Jokic' in app.selectbox[1].options
+    assert 'Nikola Jokic' in app.selectbox(key='oracle').options
 
 
-def test_tops_sans_doublon(app):
-    names = [m.value for m in app.markdown if m.value.startswith('**') and m.value.endswith(')')]
-    assert len(names) == 10 and len(set(names)) == 10
+def test_cinq_de_depart_complet(app):
+    page = html(app)
+    assert all(f'<i>{pos}</i>' in page for pos in ui.POSITIONS)
 
 
 # Profils variés, dont Ben Simmons, sans tir à 3 points.
 @pytest.mark.parametrize('player', ['Nikola Jokic', 'Ben Simmons', 'Tidjane Salaün'])
-def test_fiche_joueur_expliquee(app, player):
-    app.selectbox[0].set_value(player).run()
+def test_fiche_joueur(app, player):
+    app.selectbox(key='joueur').set_value(player).run()
     assert not app.exception
-    assert any(m.value.startswith(f'Pour {player}, ') for m in app.markdown)
+    assert f'<h2>{player}</h2>' in html(app)
+
+
+def test_filtres_equipe_et_poste(app):
+    app.multiselect[0].set_value(['DEN'])
+    app.multiselect[1].set_value(['C']).run()
+    assert not app.exception
+    df = pd.read_csv(BASE / 'nba_predictions.csv')
+    n = ((df['Team'] == 'DEN') & (df['Pos'] == 'C')).sum()
+    assert any(s.value.startswith(f'{n} joueurs') for s in app.subheader)
+
+
+def test_filtres_sans_resultat(app):
+    app.multiselect[0].set_value(['DEN'])
+    app.slider[0].set_value((40, 40)).run()
+    assert not app.exception
+    assert app.info
+
+
+def test_verdict_selon_la_marge_d_erreur():
+    assert [ui.verdict(d, 4.6)[1] for d in (5, 3, -3, -5)] == ['under', 'fair', 'fair', 'over']
+
+
+def test_montants_en_francais():
+    assert ui.money(27668130) == '27,7\xa0M$'
+    assert ui.money(-1200000, signed=True) == '−1,2\xa0M$'

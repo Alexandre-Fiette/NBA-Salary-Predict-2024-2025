@@ -1,0 +1,38 @@
+[server]
+enableStaticServing = true
+
+[theme]
+base = "light"
+primaryColor = "#1d4ed8"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f3f1ee"
+textColor = "#17181c"
+borderColor = "#d9d5cf"
+baseRadius = "6px"
+font = "Barlow, sans-serif"
+headingFont = "'Barlow Condensed', Barlow, sans-serif"
+
+[[theme.fontFaces]]
+family = "Barlow"
+url = "app/static/barlow-latin-400-normal.woff2"
+weight = "400"
+
+[[theme.fontFaces]]
+family = "Barlow"
+url = "app/static/barlow-latin-500-normal.woff2"
+weight = "500"
+
+[[theme.fontFaces]]
+family = "Barlow"
+url = "app/static/barlow-latin-600-normal.woff2"
+weight = "600"
+
+[[theme.fontFaces]]
+family = "Barlow Condensed"
+url = "app/static/barlow-condensed-latin-600-normal.woff2"
+weight = "600"
+
+[[theme.fontFaces]]
+family = "Barlow Condensed"
+url = "app/static/barlow-condensed-latin-700-normal.woff2"
+weight = "700"

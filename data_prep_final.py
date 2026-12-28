@@ -49,8 +49,11 @@ def build_dataset(base=BASE):
     # Ce fichier vient d'Excel (cp1252) : certains accents y sont déjà devenus des '?'.
     future = pd.read_csv(base / 'salaries2025.csv', encoding='cp1252')
 
-    # Joueur transféré : la première ligne (2TM, 3TM) est le total de sa saison.
+    # Joueur transféré : la première ligne (2TM, 3TM) est le total de sa saison,
+    # et la dernière est l'équipe où il l'a terminée.
+    last_team = stats.groupby('Player')['Team'].last()
     stats = stats.drop_duplicates('Player', keep='first')[STATS_COLS].copy()
+    stats.insert(1, 'Team', stats['Player'].map(last_team))
     stats['key'] = stats['Player'].map(name_key)
 
     salaries['key'] = salaries['Player'].map(name_key)

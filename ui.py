@@ -1,0 +1,314 @@
+"""Mise en forme de l'application : styles, blocs HTML et graphiques."""
+from html import escape
+from urllib.parse import quote
+
+import pandas as pd
+import plotly.graph_objects as go
+
+INK, MUTED, GRID = '#17181c', '#5f6068', '#e6e2dc'
+UNDER, OVER, NEUTRAL = '#1d4ed8', '#d4431c', '#a3a099'
+FONT = 'Barlow, sans-serif'
+
+TEAMS = {
+    'ATL': 'Atlanta Hawks', 'BOS': 'Boston Celtics', 'BRK': 'Brooklyn Nets', 'CHI': 'Chicago Bulls',
+    'CHO': 'Charlotte Hornets', 'CLE': 'Cleveland Cavaliers', 'DAL': 'Dallas Mavericks',
+    'DEN': 'Denver Nuggets', 'DET': 'Detroit Pistons', 'GSW': 'Golden State Warriors',
+    'HOU': 'Houston Rockets', 'IND': 'Indiana Pacers', 'LAC': 'LA Clippers', 'LAL': 'Los Angeles Lakers',
+    'MEM': 'Memphis Grizzlies', 'MIA': 'Miami Heat', 'MIL': 'Milwaukee Bucks',
+    'MIN': 'Minnesota Timberwolves', 'NOP': 'New Orleans Pelicans', 'NYK': 'New York Knicks',
+    'OKC': 'Oklahoma City Thunder', 'ORL': 'Orlando Magic', 'PHI': 'Philadelphia 76ers',
+    'PHO': 'Phoenix Suns', 'POR': 'Portland Trail Blazers', 'SAC': 'Sacramento Kings',
+    'SAS': 'San Antonio Spurs', 'TOR': 'Toronto Raptors', 'UTA': 'Utah Jazz', 'WAS': 'Washington Wizards',
+}
+POSITIONS = {'PG': 'Meneur', 'SG': 'Arrière', 'SF': 'Ailier', 'PF': 'Ailier fort', 'C': 'Pivot'}
+FEATURES = {
+    'Age': 'Âge', 'G': 'Matchs joués', 'PTS': 'Points', 'TRB': 'Rebonds', 'AST': 'Passes',
+    'STL': 'Interceptions', 'BLK': 'Contres', 'FG%': 'Adresse aux tirs', '3P%': 'Adresse à 3 points',
+}
+
+# Demi-terrain : 1 pied = 10 unités. st.html retire les balises <svg>, d'où le fond CSS.
+COURT_LINES = quote(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 470">'
+    '<rect x="170" width="160" height="190" fill="#1b3a8f"/>'
+    '<g fill="none" stroke="#fff" stroke-width="4">'
+    '<path d="M2 0V470M498 0V470"/><rect x="170" y="-4" width="160" height="194"/>'
+    '<path d="M190 190A60 60 0 0 0 310 190"/><path d="M190 190A60 60 0 0 1 310 190" stroke-dasharray="12 11"/>'
+    '<path d="M30 0V142A237.5 237.5 0 0 0 470 142V0"/><path d="M190 470A60 60 0 0 1 310 470"/>'
+    '<path d="M220 40H280"/><path d="M210 52A40 40 0 0 0 290 52"/></g>'
+    '<circle cx="250" cy="52" r="9" fill="none" stroke="#d4431c" stroke-width="4"/></svg>')
+
+CSS = """<style>
+.stApp{overflow-x:clip}
+.stMainBlockContainer{max-width:1240px;padding-top:0;padding-bottom:3rem}
+.stAppHeader{background:transparent}
+.stTabs [data-baseweb=tab-list],.stTabs [role=tablist]{gap:1.75rem}
+.stTabs [role=tab] p{font-size:1.1rem;font-weight:600}
+.hero{position:relative;background:#dfae74;color:#17181c;box-shadow:0 0 0 100vmax #dfae74;clip-path:inset(0 -100vmax);
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:2.5rem;align-items:end;margin-bottom:1rem}
+.hero:before{content:"";position:absolute;inset:0 -100vmax;background:
+ repeating-linear-gradient(90deg,rgba(110,60,15,.16) 0 1px,transparent 1px 34px),
+ repeating-linear-gradient(90deg,rgba(255,240,210,.09) 0 34px,transparent 34px 102px)}
+.hero>*{position:relative}
+.hero-text{padding:4.5rem 0 2.5rem}
+.hero h1{font:700 clamp(3rem,7vw,5.25rem)/.92 'Barlow Condensed',Barlow,sans-serif;margin:0 0 1.25rem;padding:0;letter-spacing:-.01em;color:inherit}
+.hero p{font-size:1.2rem;line-height:1.45;max-width:30rem;margin:0 0 1.75rem}
+.facts{display:flex;flex-wrap:wrap;gap:.75rem 1.75rem;margin:0;padding:0}
+.facts div{display:flex;flex-direction:column-reverse}
+.hero .facts,.hero .facts div,.hero .facts dd,.hero .facts dt{margin-left:0!important;padding:0!important}
+.facts dd{font:700 2.1rem/1 'Barlow Condensed',Barlow,sans-serif;margin:0}
+.facts dt{font-size:.95rem;font-weight:500;margin-top:.2rem}
+.court{list-style:none;margin:0;padding:0;position:relative;width:100%;aspect-ratio:500/470;background:url("data:image/svg+xml,COURT_LINES") center/100% 100% no-repeat}
+.court li{position:absolute;margin:0;padding:0;transform:translate(-50%,-22px);display:flex;flex-direction:column;align-items:center;gap:5px}
+.court i{font-style:normal;font-weight:600;font-size:1.05rem;width:44px;height:44px;border-radius:50%;background:#17181c;color:#fff;display:grid;place-items:center}
+.court span{background:#fff;border-radius:5px;padding:.25rem .65rem;text-align:center;font-weight:600;line-height:1.25;white-space:nowrap}
+.court b{display:block;color:#1d4ed8;font-weight:600}
+.board h3{font:700 1.7rem/1.1 'Barlow Condensed',Barlow,sans-serif;margin:0 0 .35rem;padding:0}
+.board ol{list-style:none;margin:0;padding:0}
+.board li{margin:0;padding:.8rem 0;border-top:1px solid #e6e2dc}
+.row-top{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}
+.row-top b{font-size:1.08rem;font-weight:600}
+.row-top span{color:#5f6068;font-size:.92rem}
+.row-top strong{font:700 1.4rem/1 'Barlow Condensed',Barlow,sans-serif;white-space:nowrap}
+.track{position:relative;height:14px;margin:.45rem 7px .15rem}
+.track:before{content:"";position:absolute;left:-7px;right:-7px;top:6px;height:2px;background:#e6e2dc}
+.track i{position:absolute;display:block}
+.track .link{top:5px;height:4px}
+.track .dot{width:14px;height:14px;top:0;margin-left:-7px;border-radius:50%;border:3px solid #17181c;background:#fff}
+.track .est{border:0}
+.row-bottom{color:#5f6068;font-size:.92rem}
+.under{color:#1d4ed8}.over{color:#c23a15}.fair{color:#5f6068}
+.card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:1.5rem 3rem;align-items:end;padding:1rem 0 .5rem}
+.card h2{font:700 clamp(2.4rem,5vw,3.8rem)/.95 'Barlow Condensed',Barlow,sans-serif;margin:0 0 .5rem;padding:0}
+.card p{margin:0;font-size:1.05rem;color:#5f6068}
+.verdict{font:700 1.9rem/1.1 'Barlow Condensed',Barlow,sans-serif;margin-bottom:.9rem}
+.bars{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.55rem 1rem;align-items:center}
+.bars span{font-size:1rem}
+.bars div{display:flex;align-items:center;gap:.6rem;white-space:nowrap;font-weight:600}
+.bars i{display:block;height:22px;border-radius:0 4px 4px 0}
+.note{color:#5f6068;font-size:.95rem;margin-top:.8rem}
+.stats{width:100%;border-collapse:collapse}
+.stats th,.stats td{padding:.6rem 0;border:0;border-bottom:1px solid #e6e2dc;text-align:left;font-size:1rem}
+.stats th{font-weight:500;color:#5f6068;font-size:.92rem}
+.stats .n{text-align:right;font-weight:600;padding-right:1.25rem;white-space:nowrap}
+.stats .p{width:42%}
+.stats .p div{display:flex;align-items:center;gap:.6rem}
+.stats .p i{display:block;height:8px;background:#1d4ed8;border-radius:0 4px 4px 0;flex:none}
+.foot{border-top:1px solid #e6e2dc;padding-top:1.25rem;color:#5f6068;font-size:.95rem}
+@media(max-width:760px){
+ .hero,.card{grid-template-columns:minmax(0,1fr);gap:0}
+ .hero-text{padding:4rem 0 1.25rem}.card{gap:1.25rem}
+  .stTabs [role=tablist]{gap:1.1rem}
+ .court i{width:36px;height:36px;font-size:.95rem}.court li{transform:translate(-50%,-18px);gap:3px}.court span{font-size:.92rem;padding:.15rem .5rem}
+}
+</style>""".replace('COURT_LINES', COURT_LINES)
+
+
+def money(value, signed=False):
+    """27668130 -> '27,7 M$' (espace insécable)"""
+    text = f"{value / 1e6:+.1f}" if signed else f"{value / 1e6:.1f}"
+    return text.replace('.', ',').replace('-', '−') + '\xa0M$'
+
+
+def decimal(value, digits=1):
+    return f"{value:.{digits}f}".replace('.', ',')
+
+
+def team_name(code):
+    return TEAMS.get(code, code)
+
+
+def verdict(diff, mae):
+    """Un écart n'est qualifié que s'il dépasse l'erreur moyenne du modèle."""
+    if diff > mae:
+        return 'Sous-payé', 'under', UNDER
+    if diff < -mae:
+        return 'Surpayé', 'over', OVER
+    return 'Dans la marge d’erreur', 'fair', NEUTRAL
+
+
+def format_stat(player, feature):
+    value = player[feature]
+    if pd.isna(value):
+        return 'aucun tir'
+    if '%' in feature:
+        return decimal(value * 100) + ' %'
+    return decimal(value, 0 if feature in ('Age', 'G') else 1)
+
+
+def short_name(name):
+    parts = [p for p in name.split()[1:] if p not in ('Jr.', 'Sr.', 'II', 'III', 'IV')]
+    return ' '.join(parts) or name
+
+
+# --- Bandeau ---------------------------------------------------------------
+
+# Position de chaque poste sur le demi-terrain, en % (largeur, hauteur).
+SPOTS = {'PG': (50, 74), 'SG': (18, 54), 'SF': (82, 54), 'PF': (76, 21), 'C': (43, 29)}
+
+
+def court(five):
+    """Demi-terrain vu de dessus avec un joueur par poste (tracé dans COURT_LINES)."""
+    players = ''
+    for _, p in five.iterrows():
+        x, y = SPOTS[p['Pos']]
+        players += (
+            f'<li style="left:{x}%;top:{y}%"><i>{p["Pos"]}</i><span>{escape(short_name(p["Player"]))}'
+            f'<b>{money(p["Difference"], signed=True)}</b></span></li>')
+    return f'<ul class="court" aria-label="Le joueur le plus sous-payé à chaque poste">{players}</ul>'
+
+
+def hero(five, metrics):
+    return (
+        '<section class="hero"><div class="hero-text"><h1>NBA Moneyball</h1>'
+        f'<p>Ce cinq de départ coûte {money(five["Salary"].sum())}. D’après ses statistiques de la saison '
+        f'2024-25, le modèle l’estime à {money(five["Predicted_Salary"].sum())}.</p>'
+        '<dl class="facts">'
+        f'<div><dt>joueurs analysés</dt><dd>{metrics["n_players"]}</dd></div>'
+        f'<div><dt>erreur moyenne du modèle</dt><dd>{money(metrics["mae"])}</dd></div>'
+        f'<div><dt>erreur sans modèle</dt><dd>{money(metrics["baseline_mae"])}</dd></div>'
+        f'</dl></div>{court(five)}</section>')
+
+
+# --- Blocs HTML -------------------------------------------------------------
+
+def leaderboard(title, players, css, scale):
+    """Une ligne par joueur : salaire réel (rond vide) relié à l'estimation (rond plein)."""
+    color = UNDER if css == 'under' else OVER
+    rows = ''
+    for _, p in players.iterrows():
+        a, b = p['Salary'] / scale * 100, p['Predicted_Salary'] / scale * 100
+        rows += (
+            f'<li><div class="row-top"><div><b>{escape(p["Player"])}</b> '
+            f'<span>{escape(p["Team"])}, {POSITIONS[p["Pos"]].lower()}</span></div>'
+            f'<strong class="{css}">{money(p["Difference"], signed=True)}</strong></div>'
+            f'<div class="track"><i class="link" style="left:{min(a, b):.1f}%;width:{abs(a - b):.1f}%;background:{color}"></i>'
+            f'<i class="dot" style="left:{a:.1f}%"></i><i class="dot est" style="left:{b:.1f}%;background:{color}"></i></div>'
+            f'<div class="row-bottom">Payé {money(p["Salary"])}, estimé {money(p["Predicted_Salary"])}</div></li>')
+    if not rows:
+        rows = '<li>Aucun joueur dans cette sélection.</li>'
+    return f'<div class="board"><h3>{title}</h3><ol>{rows}</ol></div>'
+
+
+def salary_bars(items):
+    """items : liste de (libellé, montant, couleur)."""
+    top = max(value for _, value, _ in items)
+    return '<div class="bars">' + ''.join(
+        f'<span>{label}</span><div><i style="width:calc((100% - 5.5rem) * {value / top:.3f});background:{color}"></i>'
+        f'{money(value)}</div>' for label, value, color in items) + '</div>'
+
+
+def player_card(p, mae):
+    label, css, color = verdict(p['Difference'], mae)
+    if css == 'fair':
+        note = f"L’écart est plus petit que l’erreur moyenne du modèle ({money(mae)}) : on ne peut pas conclure."
+    else:
+        note = f"L’écart dépasse l’erreur moyenne du modèle ({money(mae)})."
+    gap = '' if css == 'fair' else f' de {money(abs(p["Difference"]))}'
+    return (
+        f'<section class="card"><div><h2>{escape(p["Player"])}</h2>'
+        f'<p>{escape(team_name(p["Team"]))}<br>{POSITIONS[p["Pos"]]}, {int(p["Age"])} ans, {int(p["G"])} matchs</p></div>'
+        f'<div><div class="verdict {css}">{label}{gap}</div>'
+        + salary_bars([('Salaire 2024-25', p['Salary'], INK), ('Estimation', p['Predicted_Salary'], color)])
+        + f'<div class="note">{note}</div></div></section>')
+
+
+def percentile(ref, p, feature):
+    """Part des joueurs du même poste (en %) que ce joueur égale ou dépasse."""
+    values = ref[feature].dropna()
+    return None if pd.isna(p[feature]) or values.empty else (values <= p[feature]).mean() * 100
+
+
+def stats_table(p, percentiles):
+    rows = ''
+    for f, pct in percentiles.items():
+        bar = '' if pct is None else f'<div><i style="width:{pct * 0.7:.0f}%"></i>{pct:.0f}</div>'
+        rows += f'<tr><td>{FEATURES[f]}</td><td class="n">{format_stat(p, f)}</td><td class="p">{bar}</td></tr>'
+    return ('<table class="stats"><thead><tr><th>Par match</th><th class="n">Valeur</th>'
+            f'<th class="p">Rang sur 100</th></tr></thead><tbody>{rows}</tbody></table>')
+
+
+FOOTER = ('<div class="foot">Conçu et développé par <b>Alexandre Fiette</b>. © 2025, tous droits réservés. '
+          'Données issues de Basketball Reference et NBA Stats.</div>')
+
+
+# --- Graphiques -------------------------------------------------------------
+
+def _style(fig, height, **layout):
+    fig.update_layout(
+        height=height, font=dict(family=FONT, size=14, color=INK), paper_bgcolor='rgba(0,0,0,0)',
+        plot_bgcolor='rgba(0,0,0,0)', margin=dict(l=0, r=10, t=10, b=0), separators=', ',
+        hoverlabel=dict(bgcolor='#fff', bordercolor=INK, font=dict(family=FONT, size=14, color=INK)),
+        legend=dict(orientation='h', y=1.02, yanchor='bottom', x=0, title=None, font=dict(size=14)), **layout)
+    return fig
+
+
+def salary_scatter(df, x, x_title, mae, limit, n_labels=3):
+    """Salaire en abscisse, estimation en ordonnée, avec la marge d'erreur autour de l'égalité."""
+    top, m = limit / 1e6, mae / 1e6
+    gap = df['Predicted_Salary'] - df[x]
+    fig = go.Figure()
+    fig.add_scatter(x=[0, top, top, 0], y=[m, top + m, top - m, -m], fill='toself', mode='none',
+                    fillcolor='rgba(163,160,153,.18)', name='Marge d’erreur', hoverinfo='skip')
+    fig.add_scatter(x=[0, top], y=[0, top], mode='lines', line=dict(color=MUTED, width=1, dash='dash'),
+                    hoverinfo='skip', showlegend=False)
+    groups = [('Dans la marge', gap.abs() <= mae, NEUTRAL), ('Estimé plus haut', gap > mae, UNDER),
+              ('Estimé plus bas', gap < -mae, OVER)]
+    for name, mask, color in groups:
+        part = df[mask]
+        fig.add_scatter(
+            x=part[x] / 1e6, y=part['Predicted_Salary'] / 1e6, mode='markers', name=name,
+            marker=dict(size=10, color=color, opacity=.8, line=dict(color='#fff', width=1)),
+            customdata=[(p, team_name(t), money(s), money(e)) for p, t, s, e in
+                        zip(part['Player'], part['Team'], part[x], part['Predicted_Salary'])],
+            hovertemplate='<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Salaire : %{customdata[2]}'
+                          '<br>Estimation : %{customdata[3]}<extra></extra>')
+    for idx, dy in ((gap.nlargest(n_labels).index, 13), (gap.nsmallest(n_labels).index, -13)):
+        for i in idx:
+            if abs(gap[i]) > mae:
+                fig.add_annotation(x=df.at[i, x] / 1e6, y=df.at[i, 'Predicted_Salary'] / 1e6, yshift=dy,
+                                   text=escape(short_name(df.at[i, 'Player'])), showarrow=False,
+                                   font=dict(size=13, color=INK))
+    axis = dict(gridcolor=GRID, zeroline=False, ticksuffix=' M$', nticks=7, fixedrange=True)
+    fig.update_xaxes(title=x_title, range=[-1, top], **axis)
+    fig.update_yaxes(title='Estimation du modèle', range=[-1, max(top * .85, df['Predicted_Salary'].max() / 1e6 + 4)], **axis)
+    return _style(fig, 540)
+
+
+def explanation_chart(player, explanation):
+    """Cascade : de la moyenne de la ligue à l'estimation, statistique par statistique."""
+    contrib = explanation.drop('Base')
+    contrib = contrib.reindex(contrib.abs().sort_values(ascending=False).index)
+    base, total = explanation['Base'], explanation.sum()
+    fig = go.Figure(go.Waterfall(
+        orientation='h',
+        y=['Moyenne de la ligue'] + [f'{FEATURES[f]} ({format_stat(player, f)})' for f in contrib.index]
+          + ['Estimation'],
+        x=[v / 1e6 for v in (base, *contrib, total)],
+        measure=['absolute'] + ['relative'] * len(contrib) + ['total'],
+        text=[money(base)] + ['≈ 0' if abs(c) < 5e4 else money(c, signed=True) for c in contrib] + [money(total)],
+        textposition='outside', cliponaxis=False,
+        increasing_marker_color=UNDER, decreasing_marker_color=OVER, totals_marker_color=INK,
+        connector_line=dict(color=NEUTRAL, width=1), hovertemplate='%{y} : %{text}<extra></extra>'))
+    fig.update_yaxes(autorange='reversed', fixedrange=True)
+    fig.update_xaxes(showgrid=False, showticklabels=False, zeroline=False, fixedrange=True)
+    _style(fig, 440, showlegend=False)
+    fig.update_layout(margin_r=60)
+    return fig
+
+
+def radar_chart(name, percentiles):
+    labels = [FEATURES[f] for f in percentiles]
+    values = [v or 0 for v in percentiles.values()]
+    fig = go.Figure()
+    fig.add_scatterpolar(r=[50] * (len(labels) + 1), theta=labels + labels[:1], mode='lines',
+                         line=dict(color=MUTED, width=1.5, dash='dash'), name='Joueur médian du poste', hoverinfo='skip')
+    fig.add_scatterpolar(r=values + values[:1], theta=labels + labels[:1], fill='toself', name=name,
+                         line=dict(color=UNDER, width=2), fillcolor='rgba(29,78,216,.18)',
+                         hovertemplate='%{theta} : %{r:.0f} sur 100<extra></extra>')
+    fig.update_polars(bgcolor='rgba(0,0,0,0)',
+                      radialaxis=dict(range=[0, 100], tickvals=[25, 50, 75, 100], showticklabels=False,
+                                      gridcolor=GRID, showline=False, ticks=''),
+                      angularaxis=dict(gridcolor=GRID, linecolor=GRID, rotation=90, direction='clockwise'))
+    _style(fig, 400)
+    fig.update_layout(margin=dict(l=70, r=70, t=30, b=30), legend=dict(y=-.12, yanchor='top', x=.5, xanchor='center'))
+    return fig

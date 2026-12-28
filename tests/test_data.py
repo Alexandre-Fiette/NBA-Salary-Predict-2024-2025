@@ -68,3 +68,8 @@ def test_explications_retombent_sur_les_predictions():
     assert expl.index.tolist() == pred.index.tolist()
     ecart = (expl.sum(axis=1) - pred['Predicted_Salary']).abs()
     assert ecart.max() < 100  # arrondi au dollar par variable
+
+
+def test_equipe_de_fin_de_saison(df):
+    assert df.set_index('Player').loc['Luka Doncic', 'Team'] == 'LAL'
+    assert not df['Team'].str.endswith('TM').any()

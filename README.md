@@ -8,9 +8,9 @@ Cette application compare le salaire 2024-25 de 489 joueurs NBA à celui que leu
 
 ## Ce que montre l'application
 
-- **Marché** : les joueurs les plus sous-payés et sur-payés selon le modèle.
-- **Player Scout** : la fiche d'un joueur, avec la contribution de chaque statistique à son estimation.
-- **Oracle** : l'estimation comparée au salaire réel de 2025-26.
+- **Marché** : les joueurs les plus sous-payés et surpayés selon le modèle, avec des filtres par équipe, poste, âge et salaire.
+- **Fiche joueur** : la contribution de chaque statistique à l'estimation, et le profil du joueur face aux autres joueurs de son poste.
+- **Oracle 2025-26** : l'estimation comparée au salaire réel de 2025-26.
 
 ![Explication de l'estimation d'un joueur](docs/explication.png)
 
@@ -35,7 +35,7 @@ Les points par match sont, de loin, la variable qui pèse le plus dans les estim
 
 - Le modèle ignore le type de contrat (rookie, maximum), les blessures et la défense hors interceptions et contres. Un joueur « sous-payé » peut simplement être un jeune encore sous contrat rookie.
 - Beaucoup de salaires 2025-26 viennent de contrats signés avant la saison 2024-25. L'onglet Oracle est donc une comparaison, pas une vraie prévision.
-- Un écart inférieur à 4,6 M$ reste dans la marge d'erreur moyenne du modèle.
+- Un écart inférieur à 4,6 M$ reste dans la marge d'erreur moyenne du modèle : l'application ne qualifie alors pas le joueur de sous-payé ni de surpayé.
 
 ## Lancer le projet
 
@@ -61,7 +61,8 @@ pytest
 | --- | --- |
 | `data_prep_final.py` | Nettoie et fusionne les données dans `nba_final.csv` |
 | `ml_logic.py` | Évalue le modèle, puis écrit les prédictions, les explications et les scores |
-| `app_nba.py` | Application Streamlit |
+| `app_nba.py` | Application Streamlit : les trois onglets |
+| `ui.py` | Styles, blocs HTML et graphiques |
 | `tests/` | Tests des données et de l'interface |
 
-Données : Basketball Reference et NBA Stats. Projet réalisé par Alexandre Fiette.
+Données : Basketball Reference et NBA Stats. Police : Barlow (licence OFL). Projet réalisé par Alexandre Fiette.
