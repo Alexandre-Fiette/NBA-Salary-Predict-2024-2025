@@ -125,3 +125,17 @@ def test_equipe_gardee_au_changement_de_saison(app):
     assert not app.exception
     assert app.selectbox(key='equipe').value == 'LAL'
     assert '<h2>Los Angeles Lakers</h2>' in html(app)
+
+
+@pytest.mark.parametrize('year', [2021, 2027])
+def test_onglet_methode_lit_les_donnees(app, year):
+    choose(app, year)
+    past = pd.read_csv(BASE / 'donnees' / 'saisons.csv').query('Season < @year and not Rookie and not Short_Deal')
+    assert f'{len(past):,}'.replace(',', '&nbsp;') + ' salaires' in html(app)
+    assert any(f'/leagues/NBA_{year}_per_game.html' in m.value for m in app.markdown)
+
+
+def test_poids_de_chaque_variable():
+    page = ui.feature_weights(pd.DataFrame({'Base': [9e6, 9e6], 'PTS_3': [1e6, -1e6], 'BLK_3': [2e6, -4e6]}))
+    assert page.index('Contres') < page.index('Points')
+    assert '3,0' in page and '9,0' not in page

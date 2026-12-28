@@ -15,6 +15,7 @@ Cette application compare le salaire des joueurs NBA à celui que leurs statisti
 - **Défense** : l'impact défensif de chaque joueur face à son salaire, les 15 meilleurs défenseurs par poste, et le poids de la défense dans les estimations.
 - **Fiche joueur** : la contribution de chaque statistique à l'estimation, et le profil du joueur, en attaque et en défense, face aux autres joueurs de son poste.
 - **Oracle** : pour une saison passée, l'estimation comparée au premier salaire négocié des joueurs qui sortent de leur contrat rookie. Pour la saison en cours, la valeur estimée des joueurs sans contrat connu pour 2027-28.
+- **Méthode et données** : le fonctionnement du modèle, le poids de chaque variable, l'erreur saison par saison, les liens vers les pages d'origine et le téléchargement des estimations.
 
 ![Explication de l'estimation d'un joueur](docs/explication.png)
 
@@ -106,9 +107,9 @@ pytest
 | `saisons.py` | Estime chaque saison, puis écrit les prévisions, les explications et les scores |
 | `comparaison.py` | Compare les modèles essayés, dans les conditions de l'application |
 | `equipes.py` | Bilan de chaque équipe et sa marge d'erreur |
-| `app_nba.py` | Application Streamlit : les cinq onglets |
+| `app_nba.py` | Application Streamlit : les six onglets |
 | `ui.py` | Styles, blocs HTML et graphiques |
 | `rookie_contracts.csv` | Choix du premier tour 2021 à 2024 et leur salaire 2024-25 selon le barème |
 | `tests/` | Tests des données et de l'interface |
 
-Données : [Basketball Reference](https://www.basketball-reference.com/). Contrats rookie : Hoops Rumors ([2021](https://hoopsrumors.com/2021/08/rookie-scale-salaries-for-2021-nba-first-round-picks.html), [2022](https://www.hoopsrumors.com/2022/07/rookie-scale-salaries-for-2022-nba-first-round-picks.html), [2023](https://www.hoopsrumors.com/2023/07/rookie-scale-salaries-for-2023-nba-first-round-picks.html), [2024](https://www.hoopsrumors.com/2024/07/rookie-scale-salaries-for-2024-nba-first-round-picks.html), [options 2024-25](https://www.hoopsrumors.com/2023/11/recap-of-2024-25-rookie-scale-option-decisions.html)). Police : Barlow (licence OFL). Projet réalisé par Alexandre Fiette.
+Données : [Basketball Reference](https://www.basketball-reference.com/), dont les [conditions](https://www.sports-reference.com/data_use.html) limitent la réutilisation. Contrats rookie : Hoops Rumors ([2021](https://hoopsrumors.com/2021/08/rookie-scale-salaries-for-2021-nba-first-round-picks.html), [2022](https://www.hoopsrumors.com/2022/07/rookie-scale-salaries-for-2022-nba-first-round-picks.html), [2023](https://www.hoopsrumors.com/2023/07/rookie-scale-salaries-for-2023-nba-first-round-picks.html), [2024](https://www.hoopsrumors.com/2024/07/rookie-scale-salaries-for-2024-nba-first-round-picks.html), [options 2024-25](https://www.hoopsrumors.com/2023/11/recap-of-2024-25-rookie-scale-option-decisions.html)). Police : Barlow (licence OFL). Projet réalisé par Alexandre Fiette.

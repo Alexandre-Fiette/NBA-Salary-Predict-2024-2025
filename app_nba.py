@@ -19,6 +19,8 @@ team_balance, season_label = equipes.team_balance, ui.season_label
 
 DATA = Path(__file__).resolve().parent / 'donnees'
 CHART = dict(width='stretch', config={'displayModeBar': False})
+SOURCE = 'https://www.basketball-reference.com'
+REPO = 'https://github.com/Alexandre-Fiette/NBA-Salary-Predict-2024-2025'
 MIN_GAMES = 20  # sur 82, pour figurer dans les classements et les comparaisons par poste
 MIN_MINUTES = 15  # par match, pour figurer dans le classement défensif
 RADAR = ['PTS', 'AST', 'TS%', 'DRB', 'STL', 'BLK', 'DBPM']
@@ -35,11 +37,12 @@ def load_data(version):
         df = pd.read_csv(DATA / 'previsions.csv')
         explanations = pd.read_csv(DATA / 'explications.csv').set_index(['Season', 'id'])
         metrics = json.loads((DATA / 'scores.json').read_text(encoding='utf-8'))
+        history = pd.read_csv(DATA / 'saisons.csv', usecols=['Season', 'Rookie', 'Short_Deal'])
     except FileNotFoundError as e:
         st.error(f"Fichier manquant : {Path(e.filename).name}. "
                  "Lance import_saisons.py puis saisons.py.")
         st.stop()
-    return df, explanations, metrics
+    return df, explanations, metrics, history
 
 
 def salary_limit(*columns):
@@ -143,6 +146,7 @@ def player_tab(df, explanations, season):
     name = player_select(df, 'Trey Murphy III', 'joueur')
     player = df[df['Player'] == name].iloc[0]
     st.html(ui.player_card(player, season))
+    st.markdown(f"[Ses statistiques et ses salaires sur Basketball Reference]({SOURCE}/players/{player['id'][0]}/{player['id']}.html)")
 
     st.subheader("D'où vient cette estimation ?")
     st.plotly_chart(ui.explanation_chart(player, explanations.loc[player['id']]), **CHART)
@@ -222,10 +226,64 @@ def forecast_tab(df, year):
     st.html(ui.free_agents(unsigned.nlargest(15, 'Predicted_Salary'), season_label(year)))
 
 
+def method_tab(df, explanations, metrics, history, year, current):
+    """Le modèle expliqué simplement, son erreur, et l'origine des données."""
+    season = season_label(year)
+    past = history[(history['Season'] < year) & ~history['Rookie'] & ~history['Short_Deal']]
+    first, last = season_label(past['Season'].min()), season_label(past['Season'].max())
+    score = metrics[str(year)]
+
+    st.subheader('Comment le modèle estime un salaire')
+    st.html(f"""<ol class="steps">
+<li><b>Il observe des contrats passés.</b> Pour {season}, il a appris sur {f'{len(past):,}'.replace(',', '&nbsp;')} salaires, de {first} à {last}. Les contrats
+rookie, fixés par le rang de draft, et les contrats courts n'en font pas partie.</li>
+<li><b>Il résume chaque joueur en {explanations.shape[1] - 1} chiffres</b> : son âge, son temps de jeu, son attaque et sa défense. Hors l'âge,
+chaque chiffre est une moyenne sur trois saisons, où la plus récente compte le plus.</li>
+<li><b>Il enchaîne des centaines de petits arbres de décision.</b> Chaque arbre pose quelques questions, par exemple « plus de 20 points par
+match ? », et corrige l'erreur des précédents. Cette méthode s'appelle CatBoost.</li>
+<li><b>Il raisonne en part du plafond salarial</b>, le budget que la ligue fixe chaque saison ({ui.money(df['Cap'].iloc[0])} en {season}).
+La hausse générale des salaires n'est donc pas prise pour un progrès des joueurs.</li>
+<li><b>Il ne connaît jamais la réponse.</b> Le joueur estimé est toujours absent des contrats qui ont servi à apprendre.</li>
+</ol>""")
+
+    left, right = st.columns(2, gap='large')
+    with left:
+        st.subheader("Ce qui pèse dans l'estimation")
+        st.write(f"De combien chaque chiffre fait monter ou descendre l'estimation d'un joueur, en moyenne, en {season}. "
+                 'En ocre, la défense.')
+        st.html(ui.feature_weights(explanations))
+    with right:
+        st.subheader('De combien il se trompe')
+        st.write(f"En {season}, l'estimation s'écarte en moyenne de {ui.money(score['mae'])} du vrai salaire. "
+                 f"En donnant à tous le salaire moyen des saisons passées, l'écart serait de {ui.money(score['baseline_mae'])}.")
+        st.html(ui.error_table(metrics, year))
+        st.caption("Le modèle ne voit ni les blessures à venir, ni le marquage, ni la popularité d'un joueur. Un joueur qui "
+                   'progresse vite est estimé trop bas, un joueur en déclin trop haut.')
+
+    st.subheader("D'où viennent les données")
+    salaries = (f'[contrats en cours]({SOURCE}/contracts/players.html)' if year == current
+                else f'pages des équipes, à ouvrir depuis la [saison {season}]({SOURCE}/leagues/NBA_{year}.html)')
+    st.markdown(f"""Toutes les données viennent de [Basketball Reference]({SOURCE}/). Voici les pages utilisées pour {season} :
+
+- **Attaque et temps de jeu** : [moyennes par match]({SOURCE}/leagues/NBA_{year}_per_game.html)
+- **Défense et réussite au tir** : [statistiques avancées]({SOURCE}/leagues/NBA_{year}_advanced.html) et [pour 100 possessions]({SOURCE}/leagues/NBA_{year}_per_poss.html)
+- **Salaires** : {salaries}
+- **Contrats rookie** : [draft {year - 1}]({SOURCE}/draft/NBA_{year - 1}.html) et les précédentes
+- **Plafond salarial** : [historique]({SOURCE}/contracts/salary-cap-history.html)
+
+Chaque fiche joueur renvoie aussi vers sa page d'origine. Le calcul complet est dans le [code du projet]({REPO}).""")
+    own = df[['Player', 'Predicted_Salary', 'Margin']].sort_values('Predicted_Salary', ascending=False).astype(
+        {'Predicted_Salary': 'int64', 'Margin': 'int64'}).set_axis(['Joueur', 'Estimation ($)', "Marge d'erreur ($)"], axis=1)
+    st.download_button(f'Télécharger les estimations {season} (CSV)', own.to_csv(index=False, sep=';').encode('utf-8-sig'),
+                       f'estimations-{season}.csv', 'text/csv', on_click='ignore')
+    st.caption('Le fichier contient les résultats du modèle. Les statistiques et les salaires se consultent sur Basketball Reference, '
+               f"dont les [conditions](https://www.sports-reference.com/data_use.html) limitent la réutilisation des données.")
+
+
 st.set_page_config(page_title='NBA Moneyball', page_icon='🏀', layout='wide')
 st.html(ui.CSS)
 
-data, shap_values, scores = load_data(tuple(f.stat().st_mtime for f in sorted(DATA.glob('*.*'))))
+data, shap_values, scores, history = load_data(tuple(f.stat().st_mtime for f in sorted(DATA.glob('*.*'))))
 years = sorted(data['Season'].unique().tolist(), reverse=True)
 current = years[0]
 year = st.session_state.get('saison') or current
@@ -245,7 +303,8 @@ else:
     st.write(f"**Vérification.** Le modèle a appris sur les saisons d'avant {season}, et sur d'autres joueurs "
              "que celui qu'il estime. Ses estimations sont ensuite comparées aux vrais salaires.")
 
-market, team, defense, scout, oracle = st.tabs(['Marché', 'Équipes', 'Défense', 'Fiche joueur', f'Oracle {season_label(year + 1)}'])
+market, team, defense, scout, oracle, method = st.tabs(
+    ['Marché', 'Équipes', 'Défense', 'Fiche joueur', f'Oracle {season_label(year + 1)}', 'Méthode et données'])
 with market:
     market_tab(df, metrics, season)
 with team:
@@ -259,5 +318,7 @@ with oracle:
         forecast_tab(df, year)
     else:
         oracle_tab(df, metrics, year)
+with method:
+    method_tab(df, shap_values.loc[year], scores, history, year, current)
 
 st.html(ui.FOOTER)
