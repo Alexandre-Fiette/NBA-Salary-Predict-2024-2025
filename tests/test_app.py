@@ -36,7 +36,7 @@ def test_chaque_saison_s_affiche(app, year):
     choose(app, year)
     assert not app.exception
     page = html(app)
-    assert f'statistiques {ui.season_label(year)} en' in page
+    assert f'jusqu’en {ui.season_label(year)}' in page
     assert all(f'<i>{pos}</i>' in page for pos in ui.POSITIONS)
 
 
@@ -94,6 +94,21 @@ def test_verdict_selon_la_marge_d_erreur():
 def test_montants_en_francais():
     assert ui.money(27668130) == '27,7\xa0M$'
     assert ui.money(-1200000, signed=True) == '−1,2\xa0M$'
+
+
+def test_onglet_defense(app):
+    choose(app, 2025)
+    assert any("l'attaque pèse" in s.value for s in app.subheader)
+    app.selectbox(key='poste_defense').set_value('C').run()
+    assert not app.exception
+    assert 'Impact défensif' in html(app)
+
+
+def test_rang_des_points_encaisses_inverse():
+    ref = pd.DataFrame({'DRTG': [-5., 0., 5.], 'DBPM': [-5., 0., 5.]})
+    assert ui.percentile(ref, {'DRTG': -5.}, 'DRTG') == 100
+    assert ui.percentile(ref, {'DBPM': 5.}, 'DBPM') == 100
+    assert ui.format_stat({'DRTG': -3.2}, 'DRTG') == '−3,2'
 
 
 def test_equipe_gardee_au_changement_de_saison(app):

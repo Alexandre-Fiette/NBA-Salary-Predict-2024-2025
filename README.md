@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/Alexandre-Fiette/NBA-Salary-Predict-2024-2025/actions/workflows/tests.yml/badge.svg)](https://github.com/Alexandre-Fiette/NBA-Salary-Predict-2024-2025/actions/workflows/tests.yml)
 
-Cette application compare le salaire des joueurs NBA à celui que leurs statistiques laissent attendre, et explique chaque estimation. On y choisit la saison : six saisons passées pour vérifier le modèle, et 2026-27, en cours, pour prévoir.
+Cette application compare le salaire des joueurs NBA à celui que leurs statistiques, en attaque et en défense, laissent attendre, et explique chaque estimation. On y choisit la saison : six saisons passées pour vérifier le modèle, et 2026-27, en cours, pour prévoir.
 
 **[Ouvrir l'application](https://nba-salary-predict-2024-2025-dc3ehknomqkajgstbf3dyz.streamlit.app/)** (si elle est en veille, un clic suffit pour la réveiller)
 
@@ -12,10 +12,13 @@ Cette application compare le salaire des joueurs NBA à celui que leurs statisti
 
 - **Marché** : les joueurs les plus sous-payés et surpayés selon le modèle, avec des filtres par équipe, poste, âge et salaire. Les contrats rookie sont présentés à part.
 - **Équipes** : pour chaque équipe, la valeur estimée de ses contrats comparée à ce qu'elle les paie, avec sa marge d'erreur, puis le détail de l'effectif. Les contrats rookie et courts sont comptés à part.
-- **Fiche joueur** : la contribution de chaque statistique à l'estimation, et le profil du joueur face aux autres joueurs de son poste.
+- **Défense** : l'impact défensif de chaque joueur face à son salaire, les 15 meilleurs défenseurs par poste, et le poids de la défense dans les estimations.
+- **Fiche joueur** : la contribution de chaque statistique à l'estimation, et le profil du joueur, en attaque et en défense, face aux autres joueurs de son poste.
 - **Oracle** : pour une saison passée, l'estimation comparée au premier salaire négocié des joueurs qui sortent de leur contrat rookie. Pour la saison en cours, la valeur estimée des joueurs sans contrat connu pour 2027-28.
 
 ![Explication de l'estimation d'un joueur](docs/explication.png)
+
+![Impact défensif et salaire](docs/defense.png)
 
 ## Résultats
 
@@ -23,31 +26,51 @@ Chaque saison est estimée par un modèle qui n'a appris que sur les saisons pr�
 
 | Saison | Contrats jugés | Écart moyen du modèle | Écart en prédisant le salaire moyen | R² |
 | --- | --- | --- | --- | --- |
-| 2020-21 | 332 | 4,5 M$ | 8,3 M$ | 0,65 |
-| 2021-22 | 336 | 3,9 M$ | 8,5 M$ | 0,73 |
-| 2022-23 | 331 | 4,5 M$ | 9,5 M$ | 0,71 |
-| 2023-24 | 331 | 4,4 M$ | 10,1 M$ | 0,75 |
-| 2024-25 | 322 | 5,3 M$ | 11,0 M$ | 0,74 |
-| 2025-26 | 329 | 6,0 M$ | 11,9 M$ | 0,70 |
-| 2026-27, au 28 décembre 2026 | 319 | 6,3 M$ | 12,8 M$ | 0,72 |
+| 2020-21 | 332 | 3,7 M$ | 8,3 M$ | 0,73 |
+| 2021-22 | 336 | 3,3 M$ | 8,5 M$ | 0,77 |
+| 2022-23 | 331 | 3,5 M$ | 9,5 M$ | 0,79 |
+| 2023-24 | 331 | 3,6 M$ | 10,1 M$ | 0,82 |
+| 2024-25 | 322 | 4,1 M$ | 11,0 M$ | 0,81 |
+| 2025-26 | 329 | 4,3 M$ | 11,9 M$ | 0,83 |
+| 2026-27, au 28 décembre 2026 | 319 | 4,9 M$ | 12,8 M$ | 0,79 |
 
 L'écart en dollars grandit avec le plafond salarial, passé de 109 à 165 M$ sur la période.
 
-**Test sur la saison suivante.** Sur les six saisons passées, l'estimation des joueurs qui sortent de leur contrat rookie s'écarte de 4,1 à 7,9 M$ de leur nouveau salaire, contre 10,5 à 14,8 M$ en reprenant leur salaire de l'année. Chaque saison compte seulement 18 à 26 joueurs.
+**Test sur la saison suivante.** Sur les six saisons passées, l'estimation des joueurs qui sortent de leur contrat rookie s'écarte de 4,2 à 7,6 M$ de leur nouveau salaire, contre 10,5 à 14,8 M$ en reprenant leur salaire de l'année. Chaque saison compte seulement 18 à 26 joueurs.
 
-Les points par match sont, de loin, la variable qui pèse le plus dans les estimations.
+### Choix du modèle
+
+Tous les modèles sont testés dans les mêmes conditions, sur les sept saisons et avec trois répartitions des joueurs (`python comparaison.py`).
+
+| Modèle | Écart moyen | En part du plafond | Écart à la sortie du contrat rookie |
+| --- | --- | --- | --- |
+| Random Forest, statistiques d'une saison (ancien modèle) | 5,0 M$ | 3,72 % | 6,2 M$ |
+| CatBoost, statistiques d'une saison | 4,6 M$ | 3,38 % | 6,7 M$ |
+| Régression linéaire, trois saisons | 4,7 M$ | 3,47 % | 5,6 M$ |
+| Random Forest, trois saisons | 4,2 M$ | 3,17 % | 5,8 M$ |
+| Extra Trees, trois saisons | 4,1 M$ | 3,10 % | 5,4 M$ |
+| CatBoost visant l'erreur quadratique, trois saisons | 4,1 M$ | 3,06 % | 6,1 M$ |
+| CatBoost, trois saisons, sans la défense | 4,0 M$ | 2,95 % | 6,6 M$ |
+| **CatBoost, trois saisons, avec la défense** | **3,9 M$** | **2,93 %** | **6,2 M$** |
+
+- L'erreur baisse d'environ 20 %. Le gain vient surtout des trois saisons de statistiques et du modèle CatBoost, réglé pour réduire l'erreur absolue.
+- La défense ne change presque pas l'erreur moyenne : 0,02 point de plafond, moins que la variation d'un essai à l'autre. Le marché paie surtout l'attaque et le temps de jeu.
+- Pour les joueurs qui sortent de leur contrat rookie, le nouveau modèle n'est pas meilleur que l'ancien, et Extra Trees fait mieux.
+- Ces mêmes saisons ont servi à choisir le modèle : l'erreur sur une saison nouvelle peut être un peu plus élevée.
 
 ## Méthode
 
-1. **Données.** Statistiques, salaires, drafts et plafonds salariaux de 2017-18 à 2026-27, une ligne par joueur et par saison. Les salaires 2024-25 ont été recoupés avec les fichiers d'origine du projet.
+1. **Données.** Statistiques, salaires, drafts et plafonds salariaux de 2017-18 à 2026-27 (statistiques depuis 2015-16), une ligne par joueur et par saison. Les salaires 2024-25 ont été recoupés avec les fichiers d'origine du projet.
 2. **Contrats.** Le salaire d'un contrat rookie dépend du rang de draft, pas des statistiques. Le modèle apprend donc seulement sur les contrats négociés d'une saison entière, puis estime ce que vaudraient les rookies sur ce marché.
-3. **Modèle.** Une Random Forest estime le salaire en part du plafond salarial, à partir de 9 variables : âge, matchs joués (ramenés à 82), points, rebonds, passes, interceptions, contres et adresse aux tirs (totale et à 3 points).
+3. **Modèle.** CatBoost estime le salaire en part du plafond salarial, à partir de 13 variables : âge, minutes jouées, titularisations, minutes par match, quatre statistiques d'attaque (points, passes, rebonds offensifs, réussite au tir) et cinq de défense (rebonds défensifs, interceptions, contres, impact défensif, points encaissés). Hors l'âge, chacune est une moyenne sur trois saisons, la plus récente comptant le plus.
 4. **Évaluation.** Le modèle d'une saison n'apprend que sur les saisons d'avant. Les joueurs sont aussi répartis en 5 groupes, chacun estimé par un modèle qui ne l'a jamais vu : sinon, il retrouverait l'ancien salaire du joueur.
 5. **Explication.** Les valeurs SHAP viennent de ces mêmes modèles : la moyenne de départ et les contributions s'additionnent pour donner l'estimation affichée.
 
 ## Limites
 
-- Le modèle ignore les blessures et la défense hors interceptions et contres.
+- Une estimation reflète trois saisons : un joueur qui progresse vite est estimé trop bas, un joueur en déclin trop haut.
+- Les statistiques défensives se calculent à partir des feuilles de match et dépendent des coéquipiers : elles ne voient ni le marquage ni les tirs gênés.
+- L'ancienneté réduirait encore l'erreur moyenne, mais elle ferait sous-estimer les joueurs qui sortent de leur contrat rookie. Elle est donc écartée.
 - Les statistiques 2026-27 s'arrêtent au 28 décembre 2026 : les estimations bougeront d'ici la fin de la saison.
 - Le contrat maximum n'est pas une variable du modèle : il se déduit du salaire, donc il lui donnerait la réponse.
 - La marge d'erreur dépend du niveau de l'estimation. Si l'écart est plus petit, l'application ne juge pas le joueur sous-payé ni surpayé.
@@ -68,7 +91,7 @@ Pour recalculer les données et le modèle, puis lancer les tests :
 
 ```bash
 pip install -r requirements-dev.txt
-python import_saisons.py  # télécharge environ 300 pages la première fois, compter 20 minutes
+python import_saisons.py  # télécharge environ 340 pages la première fois, compter 20 minutes
 python saisons.py
 pytest
 ```
@@ -78,11 +101,12 @@ pytest
 | Fichier | Rôle |
 | --- | --- |
 | `data_prep_final.py` | Première version des données, 2024-25 seulement, gardée comme contrôle |
-| `ml_logic.py` | Réglages du modèle et de la marge, et première version de l'évaluation |
+| `ml_logic.py` | Première version du modèle et de l'évaluation, et calcul de la marge |
 | `import_saisons.py` | Télécharge les saisons et écrit `donnees/saisons.csv` |
 | `saisons.py` | Estime chaque saison, puis écrit les prévisions, les explications et les scores |
+| `comparaison.py` | Compare les modèles essayés, dans les conditions de l'application |
 | `equipes.py` | Bilan de chaque équipe et sa marge d'erreur |
-| `app_nba.py` | Application Streamlit : les quatre onglets |
+| `app_nba.py` | Application Streamlit : les cinq onglets |
 | `ui.py` | Styles, blocs HTML et graphiques |
 | `rookie_contracts.csv` | Choix du premier tour 2021 à 2024 et leur salaire 2024-25 selon le barème |
 | `tests/` | Tests des données et de l'interface |

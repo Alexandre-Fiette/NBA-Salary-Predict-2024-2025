@@ -12,6 +12,12 @@ from ui import season_label
 DATA = Path(__file__).resolve().parent / 'donnees'
 CHART = dict(width='stretch', config={'displayModeBar': False})
 MIN_GAMES = 20  # sur 82, pour figurer dans les classements et les comparaisons par poste
+MIN_MINUTES = 15  # par match, pour figurer dans le classement défensif
+RADAR = ['PTS', 'AST', 'TS%', 'DRB', 'STL', 'BLK', 'DBPM']
+DEFENSE_NOTE = ("L'impact défensif (DBPM) et les points encaissés (Defensive Rating) se lisent pour 100 possessions, par rapport à "
+                'la moyenne de la ligue : un impact positif et des points encaissés négatifs sont bons. Ils se '
+                'calculent à partir des statistiques de match et dépendent aussi des coéquipiers : '
+                'ils ne voient ni le marquage ni les tirs gênés.')
 
 
 @st.cache_data
@@ -67,7 +73,7 @@ def market_tab(df, metrics, season):
     st.write(f"{len(view)} joueurs affichés, dont {view['Rookie'].sum()} sous contrat rookie et "
              f"{view['Short_Deal'].sum()} sous contrat court, qui ne sont pas jugés.")
     st.plotly_chart(ui.salary_scatter(view, 'Salary', f'Salaire {season}', metrics, limit), **CHART)
-    st.caption('Sur la diagonale, le salaire correspond aux statistiques. Dans la bande grise, '
+    st.caption("Sur la diagonale, le salaire correspond au niveau du joueur sur trois saisons. Dans la bande grise, "
                "l'écart est trop faible pour conclure ; elle s'élargit avec le salaire, car le modèle se trompe plus "
                'sur les gros contrats. Un contrat rookie est fixé par le rang de draft. Un contrat court est payé '
                'moins que le minimum annuel.')
@@ -105,7 +111,7 @@ def team_tab(df, season):
     st.caption("Le trait autour de chaque point est la marge d'erreur de l'équipe : s'il touche zéro, on ne peut pas "
                'conclure. Ce classement décrit les contrats, il ne prouve pas qu’une équipe est mieux gérée : '
                'les mêmes contrats répartis au hasard donneraient des écarts aussi grands. '
-               'Un joueur blessé, donc peu utilisé, est estimé bas et pèse sur son équipe.')
+               'Un joueur longtemps blessé est estimé bas et pèse sur son équipe.')
 
     names = sorted(teams['Team'], key=ui.team_name)
     if st.session_state.get('equipe') not in names:
@@ -132,17 +138,37 @@ def player_tab(df, explanations, season):
 
     st.subheader("D'où vient cette estimation ?")
     st.plotly_chart(ui.explanation_chart(player, explanations.loc[player['id']]), **CHART)
-    st.caption("En bleu, ce qui augmente l'estimation ; en rouge, ce qui la réduit (valeurs SHAP). "
+    st.caption("Chaque statistique est une moyenne sur trois saisons, la plus récente comptant le plus. Le point de départ "
+               "est l'estimation moyenne du modèle. En bleu, ce qui augmente l'estimation ; en rouge, ce qui la réduit (valeurs SHAP). "
                'Ces contributions décrivent le raisonnement du modèle, pas la cause réelle du salaire.')
 
-    st.subheader(f'Son profil face aux autres joueurs du poste ({ui.POSITIONS[player["Pos"]].lower()})')
+    st.subheader(f'Son profil {season} face aux autres joueurs du poste ({ui.POSITIONS[player["Pos"]].lower()})')
     ref = df[(df['Pos'] == player['Pos']) & (df['G'] >= min_games(df))]
-    ranks = {f: ui.percentile(ref, player, f) for f in ['PTS', 'TRB', 'AST', 'STL', 'BLK', 'FG%', '3P%']}
+    ranks = {f: ui.percentile(ref, player, f) for f in ui.ATTACK + ui.DEFENSE}
     left, right = st.columns(2, gap='large', vertical_alignment='center')
-    left.plotly_chart(ui.radar_chart(name, dict(list(ranks.items())[:5])), **CHART)
+    left.plotly_chart(ui.radar_chart(name, {f: ranks[f] for f in RADAR}), **CHART)
     right.html(ui.stats_table(player, ranks))
     right.caption(f'Un rang de 80 signifie que le joueur égale ou dépasse 80 % des {len(ref)} joueurs du poste '
-                  f'ayant disputé au moins {min_games(df)} matchs.')
+                  f'ayant disputé au moins {min_games(df)} matchs. ' + DEFENSE_NOTE)
+
+
+def defense_tab(df, explanations, season):
+    regulars = df[(df['G'] >= min_games(df)) & (df['MP'] >= MIN_MINUTES) & ~df['Short_Deal']]
+    weight = {name: explanations[[f'{f}_3' for f in stats]].sum(axis=1).abs().mean()
+              for name, stats in (('attack', ui.ATTACK), ('defense', ui.DEFENSE))}
+    st.subheader(f"Dans les estimations, l'attaque pèse {ui.decimal(weight['attack'] / weight['defense'])} fois plus que la défense")
+    st.write(f"En {season}, l'attaque fait varier l'estimation d'un joueur de {ui.money(weight['attack'])} en moyenne, "
+             f"et la défense de {ui.money(weight['defense'])}. Le graphique situe chaque joueur : plus il est haut, "
+             'mieux il défend ; plus il est à gauche, moins il coûte.')
+    st.plotly_chart(ui.defense_chart(regulars), **CHART)
+
+    st.subheader('Les 15 meilleurs défenseurs')
+    position = st.selectbox('Poste', [None, *ui.POSITIONS], key='poste_defense',
+                            format_func=lambda p: ui.POSITIONS.get(p, 'Tous les postes'))
+    best = regulars[regulars['Pos'] == position] if position else regulars
+    st.html(ui.defender_table(best.nlargest(15, 'DBPM')))
+    st.caption(f'Joueurs ayant disputé au moins {min_games(df)} matchs et {MIN_MINUTES} minutes par match, hors contrats courts. '
+               + DEFENSE_NOTE)
 
 
 def oracle_tab(df, metrics, year):
@@ -205,17 +231,19 @@ st.html(ui.hero(starters, metrics, season))
 st.segmented_control('Saison', years, default=current, key='saison', required=True,
                      format_func=lambda y: season_label(y) + (' (en cours)' if y == current else ''))
 if year == current:
-    st.write(f"**Prévision.** Le modèle a appris sur les saisons passées, et sur d'autres joueurs que celui qu'il estime. Les statistiques {season} "
+    st.write(f"**Prévision.** Le modèle a appris sur les saisons passées, et sur d'autres joueurs que celui qu'il estime. L'estimation tient compte des trois dernières saisons. Les statistiques {season} "
              f"s'arrêtent à {df['G'].max()} matchs au plus : les estimations bougeront d'ici la fin de la saison.")
 else:
     st.write(f"**Vérification.** Le modèle a appris sur les saisons d'avant {season}, et sur d'autres joueurs "
              "que celui qu'il estime. Ses estimations sont ensuite comparées aux vrais salaires.")
 
-market, team, scout, oracle = st.tabs(['Marché', 'Équipes', 'Fiche joueur', f'Oracle {season_label(year + 1)}'])
+market, team, defense, scout, oracle = st.tabs(['Marché', 'Équipes', 'Défense', 'Fiche joueur', f'Oracle {season_label(year + 1)}'])
 with market:
     market_tab(df, metrics, season)
 with team:
     team_tab(df, season)
+with defense:
+    defense_tab(df, shap_values.loc[year], season)
 with scout:
     player_tab(df, shap_values.loc[year], season)
 with oracle:

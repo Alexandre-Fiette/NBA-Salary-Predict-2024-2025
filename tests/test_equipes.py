@@ -22,7 +22,7 @@ def pred():
 def test_bilan_sur_un_exemple():
     df = pd.DataFrame({
         'id': list('abcde'), 'Team': ['X', 'X', 'X', 'X', 'Y'], 'Salary': [10., 20., 5., 1., 8.],
-        'Predicted_Salary': [16., 24., 30., 9., 2.], 'Margin': [3., 4., 9., 9., 7.],
+        'Predicted_Salary': [16., 24., 30., 9., 2.], 'Spread': [3., 4., 9., 9., 7.],
         'Rookie': [False, False, True, False, False], 'Short_Deal': [False, False, False, True, False]})
     df['Difference'] = df['Predicted_Salary'] - df['Salary']
     teams = team_balance(df).set_index('Team')
