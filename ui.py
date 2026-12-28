@@ -23,7 +23,7 @@ TEAMS = {
 }
 POSITIONS = {'PG': 'Meneur', 'SG': 'Arrière', 'SF': 'Ailier', 'PF': 'Ailier fort', 'C': 'Pivot'}
 FEATURES = {
-    'Age': 'Âge', 'G': 'Matchs joués', 'PTS': 'Points', 'TRB': 'Rebonds', 'AST': 'Passes',
+    'Age': 'Âge', 'G_82': 'Matchs, ramenés à 82', 'PTS': 'Points', 'TRB': 'Rebonds', 'AST': 'Passes',
     'STL': 'Interceptions', 'BLK': 'Contres', 'FG%': 'Adresse aux tirs', '3P%': 'Adresse à 3 points',
 }
 
@@ -92,6 +92,7 @@ CSS = """<style>
 .stats th,.stats td{padding:.6rem 0;border:0;border-bottom:1px solid #e6e2dc;text-align:left;font-size:1rem}
 .stats th{font-weight:500;color:#5f6068;font-size:.92rem}
 .stats .n{text-align:right;font-weight:600;padding-right:1.25rem;white-space:nowrap}
+.stats .n small{display:block;color:#5f6068;font-size:.9rem;font-weight:400}
 .stats .p{width:42%}
 .stats .p div{display:flex;align-items:center;gap:.6rem}
 .stats .p i{display:block;height:8px;background:#1d4ed8;border-radius:0 4px 4px 0;flex:none}
@@ -113,6 +114,11 @@ def money(value, signed=False):
 
 def decimal(value, digits=1):
     return f"{value:.{digits}f}".replace('.', ',')
+
+
+def season_label(year):
+    """2025 -> '2024-25' (une saison est désignée par son année de fin)"""
+    return f'{year - 1}-{year % 100:02d}'
 
 
 def team_name(code):
@@ -142,7 +148,7 @@ def format_stat(player, feature):
         return 'aucun tir'
     if '%' in feature:
         return decimal(value * 100) + ' %'
-    return decimal(value, 0 if feature in ('Age', 'G') else 1)
+    return decimal(value, 0 if feature in ('Age', 'G_82') else 1)
 
 
 def short_name(name):
@@ -167,12 +173,12 @@ def court(five):
     return f'<ul class="court" aria-label="Le joueur le plus sous-payé à chaque poste">{players}</ul>'
 
 
-def hero(five, metrics):
+def hero(five, metrics, season):
     ratio = metrics['baseline_mae'] / metrics['mae']
     return (
         '<section class="hero"><div class="hero-text"><h1>NBA Moneyball</h1>'
         f'<p>Voici le joueur le plus sous-payé à chaque poste. Ensemble, ils gagnent {money(five["Salary"].sum())}, '
-        f'alors que leurs statistiques 2024-25 en valent {money(five["Predicted_Salary"].sum())} selon le modèle.</p>'
+        f'alors que leurs statistiques {season} en valent {money(five["Predicted_Salary"].sum())} selon le modèle.</p>'
         '<dl class="facts">'
         f'<div><dt>contrats jugés, sur {metrics["n_players"]} joueurs</dt><dd>{metrics["n_judged"]}</dd></div>'
         f'<div><dt>d’écart moyen avec le vrai salaire</dt><dd>{money(metrics["mae"])}</dd></div>'
@@ -208,7 +214,7 @@ def salary_bars(items):
         f'{money(value)}</div>' for label, value, color in items) + '</div>'
 
 
-def player_card(p):
+def player_card(p, season):
     label, css, color = verdict(p)
     if css == 'rookie':
         note = (f"Choix n° {int(p['Pick'])} de la draft {int(p['Draft_Year'])} : son salaire est fixé par le barème rookie. "
@@ -225,7 +231,7 @@ def player_card(p):
         f'<section class="card"><div><h2>{escape(p["Player"])}</h2>'
         f'<p>{escape(team_name(p["Team"]))}<br>{POSITIONS[p["Pos"]]}, {int(p["Age"])} ans, {int(p["G"])} matchs</p></div>'
         f'<div><div class="verdict {css}">{label}{gap}</div>'
-        + salary_bars([('Salaire 2024-25', p['Salary'], INK), ('Estimation', p['Predicted_Salary'], color)])
+        + salary_bars([(f'Salaire {season}', p['Salary'], INK), ('Estimation', p['Predicted_Salary'], color)])
         + f'<div class="note">{note}</div></div></section>')
 
 
@@ -245,7 +251,18 @@ def stats_table(p, percentiles):
 
 
 FOOTER = ('<div class="foot">Conçu et développé par <b>Alexandre Fiette</b>. © 2025, tous droits réservés. '
-          'Données issues de Basketball Reference et NBA Stats.</div>')
+          'Données issues de Basketball Reference.</div>')
+
+
+def free_agents(players, season):
+    """Joueurs sans contrat connu pour la saison suivante : salaire actuel et estimation."""
+    rows = ''.join(
+        f'<tr><td><b>{escape(p["Player"])}</b><br>{escape(p["Team"])}, {POSITIONS[p["Pos"]].lower()}, {int(p["Age"])} ans</td>'
+        f'<td class="n">{money(p["Salary"])}</td><td class="n"><span class="under">{money(p["Predicted_Salary"])}</span>'
+        f'<small>de {decimal(max(p["Predicted_Salary"] - p["Margin"], 0) / 1e6)} à {decimal((p["Predicted_Salary"] + p["Margin"]) / 1e6)}</small></td></tr>'
+        for _, p in players.iterrows())
+    return (f'<table class="stats"><thead><tr><th>Joueur</th><th class="n">Salaire {season}</th>'
+            f'<th class="n">Estimation, avec sa marge</th></tr></thead><tbody>{rows}</tbody></table>')
 
 
 # --- Graphiques -------------------------------------------------------------
@@ -320,7 +337,7 @@ def explanation_chart(player, explanation):
     base, total = explanation['Base'], explanation.sum()
     fig = go.Figure(go.Waterfall(
         orientation='h',
-        y=['Moyenne des contrats négociés'] + [f'{FEATURES[f]} ({format_stat(player, f)})' for f in contrib.index]
+        y=['Moyenne des saisons passées'] + [f'{FEATURES[f]} ({format_stat(player, f)})' for f in contrib.index]
           + ['Estimation'],
         x=[v / 1e6 for v in (base, *contrib, total)],
         measure=['absolute'] + ['relative'] * len(contrib) + ['total'],
