@@ -26,6 +26,13 @@ def test_app_demarre_sans_exception(app):
     assert 'NBA Moneyball' in html(app)
 
 
+def test_module_perime_recharge(monkeypatch):
+    """Streamlit Cloud peut garder un ancien module en mémoire après une mise en ligne."""
+    monkeypatch.delattr(ui, 'ATTACK')
+    monkeypatch.setattr(ui, 'loaded_stamp', 0, raising=False)
+    assert not AppTest.from_file(str(BASE / 'app_nba.py'), default_timeout=60).run().exception
+
+
 def choose(app, year):
     app.session_state['saison'] = year
     return app.run()

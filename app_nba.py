@@ -1,13 +1,21 @@
 """NBA Moneyball : application Streamlit."""
+import importlib
 import json
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 
+import equipes
 import ui
-from equipes import team_balance
-from ui import season_label
+
+# Après une mise en ligne, le serveur peut garder l'ancienne version de ces modules en mémoire.
+for module in (ui, equipes):
+    stamp = Path(module.__file__).stat().st_mtime_ns
+    if getattr(module, 'loaded_stamp', None) != stamp:
+        importlib.reload(module)
+        module.loaded_stamp = stamp
+team_balance, season_label = equipes.team_balance, ui.season_label
 
 DATA = Path(__file__).resolve().parent / 'donnees'
 CHART = dict(width='stretch', config={'displayModeBar': False})
