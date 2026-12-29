@@ -44,6 +44,7 @@ FEATURES = {
     'DRTG': 'Points encaissés',
 }
 ATTACK, DEFENSE = ['PTS', 'AST', 'ORB', 'TS%'], ['DRB', 'STL', 'BLK', 'DBPM', 'DRTG']
+MAIN_REASONS = 7  # chiffres détaillés dans l'explication d'une estimation, les autres sont regroupés
 SIGNED = ('DBPM', 'DRTG')  # écarts à la moyenne de la ligue
 
 # Demi-terrain : 1 pied = 10 unités. st.html retire les balises <svg>, d'où le fond CSS.
@@ -78,6 +79,7 @@ CSS = """<style>
 .hero-text{padding:4.5rem 0 2.5rem}
 .hero h1{font:700 clamp(3rem,7vw,5.25rem)/.92 'Barlow Condensed',Barlow,sans-serif;margin:0 0 1.25rem;padding:0;letter-spacing:-.01em;color:inherit}
 .hero p{font-size:1.2rem;line-height:1.45;max-width:30rem;margin:0 0 1.75rem}
+.hero .ask{font:700 1.75rem/1.15 'Barlow Condensed',Barlow,sans-serif;margin-bottom:.6rem}
 .facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.25rem;margin:0;padding:0;max-width:32rem}
 .facts div{display:flex;flex-direction:column-reverse;justify-content:flex-end}
 .hero .facts,.hero .facts div,.hero .facts dd,.hero .facts dt{margin-left:0!important;padding:0!important}
@@ -164,7 +166,6 @@ CSS = """<style>
 .stats .p{width:42%}
 .stats .p div{display:flex;align-items:center;gap:.6rem}
 .stats .p i{display:block;height:8px;background:#1d4ed8;border-radius:0 4px 4px 0;flex:none}
-.roster .n:last-child{padding-right:0}
 .stats .group{font:700 1.3rem/1.1 'Barlow Condensed',Barlow,sans-serif;color:#17181c;padding-top:1.1rem}
 .steps{margin:0;padding:0 0 0 1.4rem;max-width:46rem}
 .steps li{margin:0 0 .8rem;padding-left:.35rem;line-height:1.5}
@@ -179,6 +180,7 @@ CSS = """<style>
  .hero,.banner{grid-template-columns:minmax(0,1fr);gap:0}
  .hero-text{padding:3.5rem 0 1rem}.banner{gap:1.25rem}
  .hero p{font-size:1.08rem;margin-bottom:1.1rem}
+ .hero .ask{font-size:1.5rem;margin-bottom:.4rem}
  .hero .facts{gap:.9rem}.hero .facts dd{font-size:1.7rem}.hero .facts dt{font-size:.9rem;line-height:1.25}
  .versus{grid-template-columns:minmax(0,1fr);gap:0}.banner,.versus .banner{padding:1.1rem}.jersey{width:84px;font-size:1.8rem;padding-top:22px}.who{gap:1rem}.paper{padding:1rem}
  .kpis div{padding-right:.6rem!important}.kpis div+div{padding-left:.6rem!important}.kpis dd{font-size:1.75rem}.kpis dt{font-size:.9rem;line-height:1.25}
@@ -186,7 +188,6 @@ CSS = """<style>
  .floor{padding:0;margin:0 -.25rem}
  .stTabs [role=tablist]{gap:0 1.1rem;flex-wrap:wrap}
  .stats .n{padding-right:.6rem}.stats .n small{white-space:normal}.stats .n:last-child{padding-right:0}
- .roster td{font-size:.95rem}
  .court i{width:36px;height:36px;font-size:.95rem}.court li{transform:translate(-50%,-18px);gap:3px}.court span{font-size:.92rem;padding:.15rem .5rem}
 }
 </style>""".replace('COURT_LINES', COURT_LINES)
@@ -294,8 +295,9 @@ def hero(five, metrics, season):
     ratio = metrics['baseline_mae'] / metrics['mae']
     return (
         '<section class="hero"><div class="hero-text"><h1>NBA Moneyball</h1>'
-        f'<p>Voici le joueur le plus sous-payé à chaque poste. Ensemble, ils gagnent {money(five["Salary"].sum())}, '
-        f'alors que leur niveau sur trois saisons, jusqu’en {season}, en vaut {money(five["Predicted_Salary"].sum())} selon le modèle.</p>'
+        '<p class="ask">Combien vaut vraiment un joueur NBA\xa0?</p>'
+        f'<p>Un modèle compare chaque salaire aux statistiques du joueur. Voici le plus sous-payé à chaque poste en <span class="season">{season}</span>\xa0: '
+        f'à eux cinq, ils gagnent {money(five["Salary"].sum())} et en valent {money(five["Predicted_Salary"].sum())}.</p>'
         '<dl class="facts">'
         f'<div><dt>contrats jugés, sur {metrics["n_players"]}\xa0joueurs</dt><dd>{metrics["n_judged"]}</dd></div>'
         f'<div><dt>d’écart moyen avec le vrai salaire</dt><dd>{money(metrics["mae"])}</dd></div>'
@@ -401,22 +403,6 @@ def team_card(t, season):
                   + f'<div class="note">{note}</div>')
 
 
-def roster_table(players):
-    """Effectif d'une équipe : les contrats jugés d'abord, du plus sous-payé au plus surpayé."""
-    order = players.assign(Apart=players['Rookie'] + 2 * players['Short_Deal']).sort_values(
-        ['Apart', 'Difference'], ascending=[True, False])
-    rows = ''
-    for _, p in order.iterrows():
-        label, css, _ = verdict(p)
-        gap = '' if p['Short_Deal'] else money(p['Difference'], signed=True)
-        rows += (
-            f'<tr><td><b>{escape(p["Player"])}</b><br>{POSITIONS[p["Pos"]]}, {count(p["G"], "match", "matchs")}</td>'
-            f'<td class="n">{money(p["Salary"])}</td><td class="n">{money(p["Predicted_Salary"])}</td>'
-            f'<td class="n"><span class="{css}">{gap}</span><small>{label}</small></td></tr>')
-    return ('<table class="stats roster"><thead><tr><th>Joueur</th><th class="n">Salaire</th><th class="n">Estimation</th>'
-            f'<th class="n">Écart</th></tr></thead><tbody>{rows}</tbody></table>')
-
-
 def percentile(ref, p, feature):
     """Part des joueurs du même poste (en %) que ce joueur égale ou dépasse."""
     values = ref[feature].dropna()
@@ -437,18 +423,10 @@ def stats_table(p, percentiles):
             f'<th class="p">Rang sur 100</th></tr></thead><tbody>{rows}</tbody></table>')
 
 
-def defender_table(players):
-    """Meilleurs défenseurs d'une saison, avec ce qu'ils coûtent."""
-    rows = ''
-    for _, p in players.iterrows():
-        label, css, _ = verdict(p)
-        rows += (
-            f'<tr><td><b>{escape(p["Player"])}</b><br>{escape(p["Team"])}, {POSITIONS[p["Pos"]].lower()}<br>'
-            f'{decimal(p["DRB"])} reb. déf., {decimal(p["STL"])} int., {decimal(p["BLK"])} ctr.</td>'
-            f'<td class="n">{format_stat(p, "DBPM")}</td><td class="n">{format_stat(p, "DRTG")}</td>'
-            f'<td class="n">{money(p["Salary"])}<small class="{css}">{label}</small></td></tr>')
-    return ('<table class="stats roster"><thead><tr><th>Joueur</th><th class="n">Impact défensif</th>'
-            f'<th class="n">Points encaissés</th><th class="n">Salaire</th></tr></thead><tbody>{rows}</tbody></table>')
+def defender_line(p):
+    label, css, _ = verdict(p)
+    return (f'<div class="row-bottom">{decimal(p["DRB"])} rebonds déf., {decimal(p["STL"])} interc., {decimal(p["BLK"])} contres<br>'
+            f'Payé {money(p["Salary"])}, <span class="{css}">{label.lower()}</span></div>')
 
 
 FOOTER = ('<div class="foot">Conçu et développé par <b>Alexandre Fiette</b>. © 2025, tous droits réservés. '
@@ -622,11 +600,12 @@ def explanation_chart(player, explanation):
     """Cascade : de l'estimation moyenne des saisons passées à l'estimation, statistique par statistique."""
     contrib = explanation.drop('Base')
     contrib = contrib.reindex(contrib.abs().sort_values(ascending=False).index)
-    base, total = explanation['Base'], explanation.sum()
+    base, total, rest = explanation['Base'], explanation.sum(), contrib.iloc[MAIN_REASONS:]
+    names = [f'{FEATURES[base_stat(f)]} ({format_stat(player, f)})' for f in contrib.index[:MAIN_REASONS]]
+    contrib = [*contrib.iloc[:MAIN_REASONS], rest.sum()]
     fig = go.Figure(go.Waterfall(
         orientation='h',
-        y=['Point de départ'] + [f'{FEATURES[base_stat(f)]} ({format_stat(player, f)})' for f in contrib.index]
-          + ['Estimation'],
+        y=['Point de départ', *names, f'{len(rest)} autres chiffres', 'Estimation'],
         x=[v / 1e6 for v in (base, *contrib, total)],
         measure=['absolute'] + ['relative'] * len(contrib) + ['total'],
         text=[money(base)] + ['≈ 0' if abs(c) < 5e4 else money(c, signed=True) for c in contrib] + [money(total)],
@@ -635,7 +614,7 @@ def explanation_chart(player, explanation):
         connector_line=dict(color=NEUTRAL, width=1), hovertemplate='%{y} : %{text}<extra></extra>'))
     fig.update_yaxes(autorange='reversed', showgrid=False, fixedrange=True)
     fig.update_xaxes(showgrid=False, showticklabels=False, zeroline=False, fixedrange=True)
-    _style(fig, 560, showlegend=False)
+    _style(fig, 420, showlegend=False)
     fig.update_yaxes(tickfont_color=INK)
     fig.update_layout(margin_r=60)
     return fig

@@ -8,7 +8,6 @@ from streamlit.testing.v1 import AppTest
 
 BASE = Path(__file__).resolve().parents[1]
 SEASONS = range(2021, 2028)
-TABS = ['Marché', 'Joueurs', 'Équipes', 'Contrats', 'Défense', 'Atelier', 'Méthode']
 sys.path.insert(0, str(BASE))
 
 import ui  # noqa: E402
@@ -43,23 +42,35 @@ def choose(app, year=None, tab=None):
     return app.run()
 
 
+def open_tab(tab, year=2027, **state):
+    """Application neuve : AppTest ne sait pas changer deux fois d'onglet dans la même session."""
+    app = AppTest.from_file(str(BASE / 'app_nba.py'), default_timeout=60)
+    for key, value in {'vue': tab, 'saison': year, **state}.items():
+        app.session_state[key] = value
+    app.run()
+    assert not app.exception
+    assert app.session_state['vue'] == tab
+    return app
+
+
 @pytest.mark.parametrize('year', SEASONS)
-def test_chaque_saison_s_affiche(app, year):
-    """Tous les onglets, car seul celui qui est ouvert est calculé."""
-    for tab in TABS:
-        choose(app, year, tab)
-        assert not app.exception, tab
-        # Deux « $ » sans barre oblique deviendraient une formule mathématique.
-        for text in (*app.markdown, *app.caption, *app.subheader):
-            assert len(re.findall(r'(?<!\\)\$', text.value)) < 2, text.value
+@pytest.mark.parametrize('tab, sign', [
+    ('Marché', 'contrats jugés'), ('Joueurs', 'saison par saison'), ('Équipes', 'bien dépensé'), ('Contrats', 'contrat'),
+    ('Défense', "l'attaque pèse"), ('Atelier', 'meilleur cinq'), ('Méthode', 'second modèle')])
+def test_chaque_onglet_de_chaque_saison(tab, sign, year):
+    app = open_tab(tab, year)
+    assert any(sign in s.value for s in app.subheader)
+    # Deux « $ » sans barre oblique deviendraient une formule mathématique.
+    for text in (*app.markdown, *app.caption, *app.subheader):
+        assert len(re.findall(r'(?<!\\)\$', text.value)) < 2, text.value
     page = html(app)
-    assert f'jusqu’en {ui.season_label(year)}' in page
+    assert f'à chaque poste en <span class="season">{ui.season_label(year)}</span>' in page
     assert all(f'<i>{pos}</i>' in page for pos in ui.POSITIONS)
 
 
 def test_saison_en_cours_par_defaut_sans_resultat(app):
     choose(app, tab='Contrats')
-    assert any('Saison en cours' in m.value for m in app.markdown)
+    assert any('Saison en cours' in c.value for c in app.caption)
     assert any('attendent un contrat pour 2027-28' in s.value for s in app.subheader)
     assert not app.toggle
 
@@ -165,12 +176,17 @@ def test_montants_en_francais():
     assert ui.money(-1200000, signed=True) == '−1,2\xa0M$'
 
 
-def test_onglet_defense(app):
-    choose(app, 2025, 'Défense')
-    assert any("l'attaque pèse" in s.value for s in app.subheader)
-    app.selectbox(key='poste_defense').set_value('C').run()
-    assert not app.exception
-    assert 'Impact défensif' in html(app)
+def test_onglet_defense():
+    app = open_tab('Défense', 2025, poste_defense='C')
+    assert len([b for b in app.button if b.key.startswith('fiche_defense_')]) == 10
+    assert all('pivot' in b.label for b in app.button if b.key.startswith('fiche_defense_'))
+
+
+def test_effectif_complet_d_une_equipe():
+    app = open_tab('Équipes', 2025, equipe='LAL')
+    df = pd.read_csv(BASE / 'donnees' / 'previsions.csv').query('Season == 2025 and Team == "LAL"')
+    shown = {b.key.rsplit('_', 1)[1] for b in app.button if b.key.startswith('fiche_')}
+    assert shown == set(df['id'])
 
 
 def test_rang_des_points_encaisses_inverse():

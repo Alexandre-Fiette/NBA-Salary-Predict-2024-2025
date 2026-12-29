@@ -14,7 +14,7 @@ Cette application compare le salaire des joueurs NBA à celui que leurs statisti
 - **Joueurs** : salaire et valeur saison par saison, joueurs au profil proche, contribution de chaque statistique à l'estimation, profil face aux autres joueurs du poste. Un second joueur peut être ajouté pour une comparaison.
 - **Équipes** : pour chaque équipe, la valeur estimée de ses contrats comparée à ce qu'elle les paie, avec sa marge d'erreur, puis le détail de l'effectif.
 - **Contrats** : pour la saison en cours, le contrat que chaque joueur sans salaire connu peut obtenir. Pour une saison passée, ces prévisions face aux contrats vraiment signés.
-- **Défense** : l'impact défensif de chaque joueur face à son salaire, et les 15 meilleurs défenseurs par poste.
+- **Défense** : l'impact défensif de chaque joueur face à son salaire, et les meilleurs défenseurs par poste.
 - **Atelier** : le meilleur cinq possible pour un budget, avec les joueurs imposés de ton choix, et un simulateur qui montre comment l'estimation change quand un joueur progresse.
 - **Méthode** : le fonctionnement des modèles, leur erreur saison par saison, les liens vers les pages d'origine et le téléchargement des estimations.
 
@@ -54,7 +54,11 @@ Un salaire en cours a souvent été négocié des années plus tôt. Un second m
 | 2026-27 | 151 | **3,5 M$** | 5,1 M$ | 7,0 M$ | **6,3 M$** (17 joueurs) | 7,1 M$ |
 | **Total** | 1003 | **3,0 M$** | 4,1 M$ | 5,4 M$ | **4,3 M$** (122 joueurs) | 5,9 M$ |
 
-- L'erreur baisse d'environ 27 %, et le second modèle est meilleur pour chacune des six saisons. Avec deux autres répartitions des joueurs, le résultat est le même (3,0 M$ contre 4,0 à 4,1).
+- L'erreur baisse d'environ 27 %, et le second modèle est meilleur pour chacune des six saisons. Avec deux autres répartitions des joueurs, ou un autre seuil pour repérer les nouveaux contrats, l'écart est du même ordre.
+- Incertitude : en rééchantillonnant les joueurs 2000 fois, l'erreur du second modèle reste entre 2,7 et 3,3 M$, et la baisse entre 23 et 31 % (14 à 37 % pour les seules sorties de contrat rookie, moins nombreuses).
+- Références plus fortes : une régression linéaire avec les mêmes variables se trompe de 3,7 M$, et un modèle qui ne connaît que le salaire actuel, l'âge et la draft de 4,4 M$. Sans le salaire actuel, le second modèle reste à 3,1 M$ : le gain ne vient donc pas de cette variable. Pour les sorties de contrat rookie, l'avance sur la régression linéaire (4,3 contre 4,7 M$) est trop petite pour être sûre.
+- La moitié de ces contrats sont proches du salaire minimum, plus faciles à prévoir. Au-dessus de 20 % du plafond, l'erreur monte à 6,8 M$, contre 7,8 avec le modèle général.
+- La marge affichée contient le vrai salaire dans 69 % des cas.
 - Le salaire actuel et le rang de draft servent de variables : ils sont connus avant la signature. Ils ne servent pas au modèle général, qui cherche à deviner le salaire actuel.
 - Un nouveau contrat est repéré quand le salaire change plus que ne le permet un contrat en cours (8 % par an). Une signature à un salaire presque égal passe donc inaperçue, à l'apprentissage comme au test, et un joueur qui quitte la ligue n'est pas compté.
 - Certains joueurs avaient déjà signé pendant la saison qui sert à la prévision.

@@ -52,6 +52,8 @@ def test_previsions_publiees(seasons):
     assert len(past) == scores['total']['all']['n']
     error = (past['Forecast'] - past['Salary_Next_Year']).abs()
     assert error.mean() == pytest.approx(scores['total']['all']['mae'], abs=1)
+    # L'application annonce que 7 contrats sur 10 tombent dans la marge.
+    assert .65 < (error <= past['Error']).mean() < .75
     # Le gain annoncé tient pour chaque saison, sur tous les contrats et sur les sorties de contrat rookie.
     for season in scores.values():
         for group in season.values():

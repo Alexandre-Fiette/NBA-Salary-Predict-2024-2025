@@ -77,25 +77,41 @@ def open_search():
         st.session_state['recherche'] = None
 
 
-def player_list(place, players, css, blocks, amount):
-    """Une ligne par joueur : son nom ouvre sa fiche, son montant à droite, puis le bloc HTML donné."""
+def player_list(place, name, players, amounts, blocks):
+    """Une ligne par joueur : son nom ouvre sa fiche, un montant à droite, puis un bloc HTML.
+
+    name distingue les listes d'une même page ; amounts : (texte, classe CSS) de chaque joueur.
+    """
     with place:
         if players.empty:
             st.write('Aucun joueur dans cette sélection.')
-        for (_, p), block in zip(players.iterrows(), blocks):
-            with st.container(key=f'ligne_{css}_{p["id"]}', gap=None):
+        for (_, p), (amount, css), block in zip(players.iterrows(), amounts, blocks):
+            with st.container(key=f'ligne_{name}_{p["id"]}', gap=None):
                 with st.container(horizontal=True, horizontal_alignment='distribute', vertical_alignment='center', wrap=False):
                     st.button(f'**{p["Player"]}** :gray[{p["Team"]}, {ui.POSITIONS[p["Pos"]].lower()}]', type='tertiary',
-                              key=f'fiche_{css}_{p["id"]}', on_click=open_player, args=(p['Player'],))
-                    st.html(f'<strong class="amount {css}">{ui.money(abs(p[amount]))}</strong>', width='content')
+                              key=f'fiche_{name}_{p["id"]}', on_click=open_player, args=(p['Player'],))
+                    st.html(f'<strong class="amount {css}">{amount}</strong>', width='content')
                 st.html(block)
+
+
+def two_columns(name, players, amounts, blocks):
+    """La même liste sur deux colonnes, à lire de haut en bas."""
+    half = (len(players) + 1) // 2
+    for i, place in enumerate(st.columns(2, gap='large')):
+        part = slice(half) if i == 0 else slice(half, None)
+        if len(players.iloc[part]):
+            player_list(place, name, players.iloc[part], amounts[part], blocks[part])
+
+
+def dollars(values, css):
+    return [(ui.money(abs(v)), css) for v in values]
 
 
 def leaderboard(place, title, note, players, css, limit):
     color = {'under': ui.UNDER, 'over': ui.OVER, 'rookie': ui.ROOKIE}[css]
     place.html(ui.board_title(title, note))
-    player_list(place, players, css, [ui.pay_track(p['Salary'], p['Predicted_Salary'], limit, color)
-                                      for _, p in players.iterrows()], 'Difference')
+    player_list(place, css, players, dollars(players['Difference'], css),
+                [ui.pay_track(p['Salary'], p['Predicted_Salary'], limit, color) for _, p in players.iterrows()])
 
 
 def market_tab(df, metrics, season):
@@ -131,7 +147,8 @@ def market_tab(df, metrics, season):
     if picked and picked[0].get('customdata'):
         name = picked[0]['customdata'][0]
         st.button(f'Ouvrir la fiche de {name}', type='primary', on_click=open_player, args=(name,))
-    st.caption("Pour ouvrir la fiche d'un joueur, clique sur son point (sur un téléphone, touche-le deux fois). Sur la diagonale, le salaire correspond au niveau du joueur sur trois saisons. Dans la bande grise, "
+    st.caption("Pour ouvrir la fiche d'un joueur, clique sur son point (sur un téléphone, touche-le deux fois). "
+               'Sur la diagonale, le salaire correspond au niveau du joueur sur trois saisons. Dans la bande grise, '
                "l'écart est trop faible pour conclure ; elle s'élargit avec le salaire, car le modèle se trompe plus "
                'sur les gros contrats. Un contrat rookie est fixé par le rang de draft. Un contrat court est payé '
                'moins que le minimum annuel.')
@@ -150,11 +167,30 @@ def market_tab(df, metrics, season):
                'Un contrat rookie couvre les quatre premières saisons des choix du premier tour de draft.')
 
 
+def roster_section(players, limit):
+    """Effectif d'une équipe : les contrats jugés d'abord, du plus sous-payé au plus surpayé."""
+    judged = ~players['Rookie'] & ~players['Short_Deal']
+    for name, title, note, mask in (
+            ('juges', 'Contrats jugés', "Écart entre l'estimation et le salaire", judged),
+            ('rookies', 'Contrats rookie', 'Salaire fixé par le rang de draft', players['Rookie']),
+            ('courts', 'Contrats courts', 'Payés moins que le minimum annuel, non jugés', players['Short_Deal'])):
+        part = players[mask].sort_values('Difference', ascending=False)
+        if part.empty:
+            continue
+        st.html(ui.board_title(title, note))
+        verdicts = [ui.verdict(p) for _, p in part.iterrows()]
+        two_columns(name, part, [('' if name == 'courts' else ui.money(p['Difference'], signed=True), css)
+                                 for (_, p), (_, css, _) in zip(part.iterrows(), verdicts)],
+                    [ui.pay_track(p['Salary'], p['Predicted_Salary'], limit, color)
+                     for (_, p), (_, _, color) in zip(part.iterrows(), verdicts)])
+
+
 def team_tab(df, season):
     teams = team_balance(df)
     verdicts = teams.apply(lambda t: ui.team_verdict(t)[1], axis=1).value_counts()
-    st.subheader(f"{verdicts.get('under', 0)} équipes ont bien dépensé, {verdicts.get('over', 0)} ont trop dépensé, "
-                 f"{verdicts.get('fair', 0)} sont dans la marge")
+    good, bad = verdicts.get('under', 0), verdicts.get('over', 0)
+    st.subheader(f"{ui.count(good, 'équipe a bien dépensé', 'équipes ont bien dépensé')}, "
+                 f"{ui.count(bad, 'a trop dépensé', 'ont trop dépensé')}, {len(teams) - good - bad} sont dans la marge")
     st.write("Pour chaque équipe, l'écart entre ce que valent ses contrats selon le modèle et ce qu'elle les paie. "
              'Les contrats rookie et les contrats courts ne comptent pas dans cet écart.')
     st.plotly_chart(ui.team_chart(teams), **CHART)
@@ -164,8 +200,9 @@ def team_tab(df, season):
         relative = teams['Difference'] - mean
         st.write(f"**À lire avec prudence.** En {season}, le modèle estime les contrats de toute la ligue plus "
                  f"{'haut' if mean > 0 else 'bas'} que les salaires, de {ui.md_money(abs(mean))} par équipe en moyenne. "
-                 f"Par rapport à cette moyenne (ligne pointillée), {(relative > teams['Margin']).sum()} équipes ont bien "
-                 f"dépensé et {(relative < -teams['Margin']).sum()} ont trop dépensé.")
+                 f"Par rapport à cette moyenne (ligne pointillée), "
+                 f"{ui.count((relative > teams['Margin']).sum(), 'équipe a bien dépensé', 'équipes ont bien dépensé')} et "
+                 f"{ui.count((relative < -teams['Margin']).sum(), 'a trop dépensé', 'ont trop dépensé')}.")
     st.caption("Le trait autour de chaque point est la marge d'erreur de l'équipe : s'il touche zéro, on ne peut pas "
                'conclure. Ce classement décrit les contrats, il ne prouve pas qu’une équipe est mieux gérée : '
                'les mêmes contrats répartis au hasard donneraient des écarts aussi grands. '
@@ -176,7 +213,7 @@ def team_tab(df, season):
         st.session_state['equipe'] = teams.at[0, 'Team']
     code = st.selectbox('Équipe', names, format_func=ui.team_name, key='equipe', persist_state='session')
     st.html(ui.team_card(teams[teams['Team'] == code].iloc[0], season))
-    st.html(ui.roster_table(df[df['Team'] == code]))
+    roster_section(df[df['Team'] == code], salary_limit(df['Salary'], df['Predicted_Salary']))
     st.caption('Un joueur transféré est compté dans sa dernière équipe de la saison, avec tout son salaire. '
                "Les joueurs qui n'ont disputé aucun match n'apparaissent pas : le total diffère de la masse salariale officielle.")
 
@@ -226,17 +263,18 @@ def player_tab(data, df, explanations, deals, season, default):
         st.plotly_chart(ui.career_chart(career, None if deal.empty else deal.iloc[0]), **CHART)
         if not deal.empty:
             deal, following = deal.iloc[0], season_label(player['Season'] + 1)
-            text = f"**Prochain contrat.** Le modèle de l'onglet Contrats prévoit {ui.md_money(deal['Forecast'])} pour {following}, à ± {ui.md_money(deal['Error'])} près"
+            text = (f"**Prochain contrat.** Le modèle de l'onglet Contrats prévoit {ui.md_money(deal['Forecast'])} pour {following}, "
+                    f"à ± {ui.md_money(deal['Error'])} près")
             signed = player['Salary_Next_Year']
             st.write(text + ('.' if pd.isna(signed) else f". Il a obtenu {ui.md_money(signed)}."))
         st.caption('Une saison manque si le joueur n’a pas joué ou si son salaire est inconnu. '
-                   "Chaque estimation ne connaît que les saisons précédentes.")
+                   "Pour chaque estimation, le modèle n’a appris que sur les salaires des saisons précédentes.")
     with right:
         st.subheader('Ceux qui lui ressemblent')
         similar = similar_players(df, player)
-        player_list(right, similar, 'ink', [
+        player_list(right, 'proches', similar, dollars(similar['Salary'], 'ink'), [
             f'<div class="row-bottom">{int(p["Age"])} ans, {ui.decimal(p["PTS_3"])} points, {ui.decimal(p["AST_3"])} passes, '
-            f'{ui.decimal(p["DRB_3"] + p["ORB_3"])} rebonds</div>' for _, p in similar.iterrows()], 'Salary')
+            f'{ui.decimal(p["DRB_3"] + p["ORB_3"])} rebonds</div>' for _, p in similar.iterrows()])
         st.caption(f"Les cinq profils les plus proches sur trois saisons, hors contrats rookie. Leur salaire médian : "
                    f"{ui.md_money(similar['Salary'].median())}.")
 
@@ -285,11 +323,13 @@ def defense_tab(df, explanations, season):
              'mieux il défend ; plus il est à gauche, moins il coûte.')
     st.plotly_chart(ui.defense_chart(regulars), **CHART)
 
-    st.subheader('Les 15 meilleurs défenseurs')
+    st.subheader('Les 10 meilleurs défenseurs, par impact défensif')
     position = st.selectbox('Poste', [None, *ui.POSITIONS], key='poste_defense', persist_state='session',
                             format_func=lambda p: ui.POSITIONS.get(p, 'Tous les postes'))
     best = regulars[regulars['Pos'] == position] if position else regulars
-    st.html(ui.defender_table(best.nlargest(15, 'DBPM')))
+    best = best.nlargest(10, 'DBPM')
+    two_columns('defense', best, [(ui.format_stat(p, 'DBPM'), 'ink') for _, p in best.iterrows()],
+                [ui.defender_line(p) for _, p in best.iterrows()])
     st.caption(f'Joueurs ayant disputé au moins {min_games(df)} matchs et {MIN_MINUTES} minutes par match, hors contrats courts. '
                + DEFENSE_NOTE)
 
@@ -317,12 +357,8 @@ def deals_tab(df, deals, scores, year, current):
             st.info('Aucun joueur ne correspond à ces filtres.')
         else:
             limit = salary_limit(best['Salary'], best['Forecast'] + best['Error'])
-            columns = st.columns(2, gap='large')
-            half = (len(best) + 1) // 2
-            for place, part in zip(columns, (best.iloc[:half], best.iloc[half:])):
-                if len(part):
-                    player_list(place, part, 'under', [ui.forecast_track(p, limit) for _, p in part.iterrows()], 'Forecast')
-        st.caption(f'Rond vide : salaire actuel. Rond plein : contrat prévu. Bande claire : marge d’erreur. Joueurs ayant disputé au '
+            two_columns('contrats', best, dollars(best['Forecast'], 'under'), [ui.forecast_track(p, limit) for _, p in best.iterrows()])
+        st.caption(f'Rond vide : salaire actuel. Rond plein : contrat prévu. Bande claire : marge d’erreur, où tombent 7 contrats sur 10. Joueurs ayant disputé au '
                    f'moins {min_games(df)} matchs, sans salaire connu pour {following}. Certains ont une option ou '
                    'pourront prolonger avant l’été.')
         st.subheader('Peut-on s’y fier\xa0?')
@@ -361,8 +397,9 @@ def deals_tab(df, deals, scores, year, current):
             (left, 'Ils ont obtenu plus que prévu', 'Ce que la prévision a manqué', chart.nsmallest(5, 'Difference'), 'over', ui.OVER),
             (right, 'Ils ont obtenu moins que prévu', 'Ce que la prévision a de trop', chart.nlargest(5, 'Difference'), 'under', ui.UNDER)):
         place.html(ui.board_title(title, note))
-        player_list(place, part, css, [ui.pay_track(p['Salary_Next_Year'], p['Predicted_Salary'], limit, color, ('Obtenu', 'prévu'))
-                                       for _, p in part.iterrows()], 'Difference')
+        player_list(place, css, part, dollars(part['Difference'], css),
+                    [ui.pay_track(p['Salary_Next_Year'], p['Predicted_Salary'], limit, color, ('Obtenu', 'prévu'))
+                     for _, p in part.iterrows()])
     st.caption('Un nouveau contrat est repéré quand le salaire change plus que ne le permet un contrat en cours. Une signature '
                'à un salaire presque égal passe donc inaperçue. Certains joueurs avaient déjà signé pendant la saison.')
 
@@ -394,8 +431,9 @@ def five_section(df, season):
     left, right = st.columns([1.15, 1], gap='large', vertical_alignment='center')
     left.html(f'<div class="floor">{ui.court(team, "Le meilleur cinq pour ce budget", lambda p: ui.money(p["Salary"]))}</div>')
     right.html(f'<div class="big under">{ui.money(value)}<small>de valeur estimée, pour {ui.money(paid)} de salaires</small></div>')
-    player_list(right, team, 'ink', [f'<div class="row-bottom">Estimé {ui.money(p["Predicted_Salary"])}, {int(p["Age"])} ans</div>'
-                                      for _, p in team.iterrows()], 'Salary')
+    player_list(right, 'cinq', team, dollars(team['Salary'], 'ink'),
+                [f'<div class="row-bottom">Estimé {ui.money(p["Predicted_Salary"])}, {int(p["Age"])} ans</div>'
+                 for _, p in team.iterrows()])
     st.caption(f'Salaires et estimations {season}, joueurs ayant disputé au moins {min_games(df)} matchs. La valeur additionne cinq '
                'estimations individuelles : elle ignore l’entente entre joueurs, et favorise ceux que le modèle estime trop haut.')
 
@@ -543,7 +581,7 @@ Chaque fiche joueur renvoie aussi vers sa page d'origine. Le calcul complet est 
     st.download_button(f'Télécharger les estimations {season} (CSV)', own.to_csv(index=False, sep=';').encode('utf-8-sig'),
                        f'estimations-{season}.csv', 'text/csv', on_click='ignore')
     st.caption('Le fichier contient les résultats du modèle. Les statistiques et les salaires se consultent sur Basketball Reference, '
-               f"dont les [conditions](https://www.sports-reference.com/data_use.html) limitent la réutilisation des données.")
+               "dont les [conditions](https://www.sports-reference.com/data_use.html) limitent la réutilisation des données.")
 
 
 st.set_page_config(page_title='NBA Moneyball', page_icon='🏀', layout='wide')
@@ -568,11 +606,9 @@ starters = regulars.sort_values('Difference', ascending=False).drop_duplicates('
 header.html(ui.hero(starters, metrics, season))
 default = starters.iloc[0]['Player']  # le joueur le plus sous-payé de la saison
 if year == current:
-    st.write("**Saison en cours.** Le modèle a appris sur les saisons passées et sur d'autres joueurs que celui qu'il estime. "
-             f"Les statistiques s'arrêtent à {df['G'].max()} matchs au plus : les estimations bougeront d'ici la fin de la saison.")
+    st.caption(f"Saison en cours : les statistiques s'arrêtent à {df['G'].max()} matchs au plus, les estimations bougeront encore.")
 else:
-    st.write(f"**Saison passée.** Le modèle a appris sur les saisons d'avant {season} et sur d'autres joueurs que celui qu'il "
-             'estime. Ses estimations sont ensuite comparées aux vrais salaires.')
+    st.caption(f"Saison passée : le modèle n'a appris que sur les saisons d'avant {season}, puis il est comparé aux vrais salaires.")
 
 market, scout, team, contracts, defense, workshop, method = st.tabs(TABS, key='vue', bind='query-params', on_change='rerun')
 if st.session_state.pop('remonter', False):
