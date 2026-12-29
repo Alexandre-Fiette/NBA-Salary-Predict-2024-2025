@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import mean_absolute_error, r2_score
 
+import simulateur
 from ml_logic import margin_curve
 from ui import season_label
 
@@ -38,13 +39,14 @@ def negotiated(df):
     return ~df['Rookie'] & ~df['Short_Deal'] & df['Salary'].notna()
 
 
-def walk_forward(df, min_train=MIN_TRAIN_SEASONS, explain=None, features=FEATURES, model_maker=make_model, seed=42):
+def walk_forward(df, min_train=MIN_TRAIN_SEASONS, explain=None, features=FEATURES, model_maker=make_model, seed=42, keep=None):
     """Estime chaque saison en n'apprenant que sur les saisons précédentes des autres joueurs.
 
     Les joueurs sont répartis en N_FOLDS groupes. Chaque groupe est estimé par un modèle qui ne l'a
     vu dans aucune saison : sinon, le modèle retrouverait l'ancien salaire du joueur, pas la valeur
     de ses statistiques. Les mêmes modèles, testés sur les saisons passées, donnent la marge d'erreur.
 
+    keep, un dictionnaire vide, reçoit les modèles par (saison, groupe) pour le simulateur.
     explain(modèle, X) renvoie le point de départ et les contributions, en part du plafond.
     Renvoie les prévisions, les courbes de marge par saison et les explications.
     """
@@ -63,6 +65,8 @@ def walk_forward(df, min_train=MIN_TRAIN_SEASONS, explain=None, features=FEATURE
         reason = pd.DataFrame(0.0, index=now.index, columns=['Base', *features])
         for k in range(N_FOLDS):
             model = model_maker().fit(X[past & (fold != k)], share[past & (fold != k)])
+            if keep is not None:
+                keep[int(season), k] = model
             unseen = (past | (df['Season'] == season)) & (fold == k)
             predicted[unseen] = model.predict(X[unseen])
             rows = now.index[fold[now.index] == k]
@@ -73,6 +77,7 @@ def walk_forward(df, min_train=MIN_TRAIN_SEASONS, explain=None, features=FEATURE
         errors = (predicted - share)[past]
         levels, margins = margin_curve(predicted[past], errors.abs())
         squares = margin_curve(predicted[past], errors ** 2)[1]
+        now['Fold'] = fold[now.index]
         now['Predicted_Salary'] = predicted[now.index] * cap
         now['Baseline'] = share[past].mean() * cap
         now['Margin'] = np.interp(predicted[now.index], levels, margins) * cap
@@ -116,7 +121,9 @@ if __name__ == '__main__':
     path = DATA / 'saisons.csv'
     if not path.exists():
         raise SystemExit("❌ donnees/saisons.csv est absent : lance d'abord import_saisons.py")
-    pred, curves, reasons = walk_forward(pd.read_csv(path), explain=shap_explain)
+    models = {}
+    pred, curves, reasons = walk_forward(pd.read_csv(path), explain=shap_explain, keep=models)
+    simulateur.save(DATA / 'modeles.npz', models)
     metrics = scores(pred, curves)
     pred.round({'Predicted_Salary': 0, 'Difference': 0, 'Baseline': 0, 'Margin': 0, 'Spread': 0}).to_csv(DATA / 'previsions.csv', index=False)
     reasons.round(0).to_csv(DATA / 'explications.csv', index=False)
