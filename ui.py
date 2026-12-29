@@ -11,7 +11,6 @@ INK, MUTED, GRID = '#17181c', '#5f6068', '#e6e2dc'
 UNDER, OVER, NEUTRAL, ROOKIE = '#1d4ed8', '#d4431c', '#a3a099', '#b7791f'
 RIVAL = '#0f766e'  # second joueur d'une comparaison
 FONT = 'Barlow, sans-serif'
-TITLE_FONT = 'Barlow Condensed, Barlow, sans-serif'
 
 TEAMS = {
     'ATL': 'Atlanta Hawks', 'BOS': 'Boston Celtics', 'BRK': 'Brooklyn Nets', 'CHI': 'Chicago Bulls',
@@ -91,12 +90,6 @@ CSS = """<style>
 .court b{display:block;color:#1d4ed8;font-weight:600}
 .board h3{font:700 1.7rem/1.1 'Barlow Condensed',Barlow,sans-serif;margin:0 0 .35rem;padding:0}
 .board p{color:#5f6068;font-size:.95rem;margin:0 0 .6rem}
-.board ol{list-style:none;margin:0;padding:0}
-.board li{margin:0;padding:.8rem 0;border-top:1px solid #e6e2dc}
-.row-top{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}
-.row-top b{font-size:1.08rem;font-weight:600}
-.row-top span{color:#5f6068;font-size:.92rem}
-.row-top strong{font:700 1.4rem/1 'Barlow Condensed',Barlow,sans-serif;white-space:nowrap}
 .track{position:relative;height:14px;margin:.45rem 7px .15rem}
 .track:before{content:"";position:absolute;left:-7px;right:-7px;top:6px;height:2px;background:#e6e2dc}
 .track i{position:absolute;display:block}
@@ -144,6 +137,7 @@ CSS = """<style>
 .duel .l i{margin-left:auto;background:#1d4ed8;border-radius:5px 0 0 5px}
 .duel .r i{background:#0f766e;border-radius:0 5px 5px 0}
 .duel .a{color:#1d4ed8}.duel .z{color:#0f766e}
+.st-key-vue{scroll-margin-top:3.25rem}
 [data-testid=stLayoutWrapper]:has(>.st-key-resultat){position:sticky;top:0;z-index:6}
 .st-key-resultat{background:#fff;border-bottom:1px solid #e6e2dc;padding:.75rem 0}
 .floor{background:#dfae74 repeating-linear-gradient(90deg,rgba(110,60,15,.16) 0 1px,rgba(255,240,210,.09) 1px 34px,rgba(110,60,15,.16) 34px 35px,transparent 35px 68px);

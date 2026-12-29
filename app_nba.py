@@ -568,7 +568,7 @@ starters = regulars.sort_values('Difference', ascending=False).drop_duplicates('
 header.html(ui.hero(starters, metrics, season))
 default = starters.iloc[0]['Player']  # le joueur le plus sous-payé de la saison
 if year == current:
-    st.write(f"**Saison en cours.** Le modèle a appris sur les saisons passées et sur d'autres joueurs que celui qu'il estime. "
+    st.write("**Saison en cours.** Le modèle a appris sur les saisons passées et sur d'autres joueurs que celui qu'il estime. "
              f"Les statistiques s'arrêtent à {df['G'].max()} matchs au plus : les estimations bougeront d'ici la fin de la saison.")
 else:
     st.write(f"**Saison passée.** Le modèle a appris sur les saisons d'avant {season} et sur d'autres joueurs que celui qu'il "
