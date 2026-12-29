@@ -58,28 +58,33 @@ COURT_LINES = quote(
     '<path d="M220 40H280"/><path d="M210 52A40 40 0 0 0 290 52"/></g>'
     '<circle cx="250" cy="52" r="9" fill="none" stroke="#d4431c" stroke-width="4"/></svg>')
 
+BALL = quote(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#e8833a"/>'
+    '<path d="M50 0V100M0 50H100M16 13C38 34 38 66 16 87M84 13C62 34 62 66 84 87" fill="none" stroke="#17181c" stroke-width="4"/></svg>')
+
 # Maillot vu de face ; la couleur de l'équipe habille le col et les emmanchures.
 JERSEY = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 130">'
           '<path d="M34 4C36 34 30 48 10 54L14 126H106L110 54C90 48 84 34 86 4L72 4C70 26 50 26 48 4Z" fill="#fff"/>'
           '<path d="M48 4C50 26 70 26 72 4M34 4C36 34 30 48 10 54M86 4C84 34 90 48 110 54M14 118H106" '
           'fill="none" stroke="COLOR" stroke-width="6"/></svg>')
 
-CSS = """<style>
+CSS = r"""<style>
 .stMainBlockContainer{max-width:1240px;padding-top:0;padding-bottom:3rem}
 .stAppHeader{background:transparent}
 .stTabs [data-baseweb=tab-list],.stTabs [role=tablist]{gap:1.75rem}
 .stTabs [role=tab] p{font-size:1.1rem;font-weight:600}
 .hero{position:relative;background:#dfae74;color:#17181c;box-shadow:0 0 0 100vmax #dfae74;clip-path:inset(0 -100vmax);
- display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:2.5rem;align-items:end;margin-bottom:1rem}
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:0 2.5rem;grid-template-areas:'text court' 'facts court';grid-template-rows:1fr auto;margin-bottom:1rem}
 /* Les lattes débordent par border-image : contrairement à un bloc plus large que l'écran, cela ne crée pas de défilement horizontal. */
 .hero:before{content:"";position:absolute;inset:0;border:0 solid;border-image:
  repeating-linear-gradient(90deg,rgba(110,60,15,.16) 0 1px,rgba(255,240,210,.09) 1px 34px,rgba(110,60,15,.16) 34px 35px,transparent 35px 68px,rgba(110,60,15,.16) 68px 69px,transparent 69px 102px)
  0 fill/0/0 100vmax}
 .hero>*{position:relative}
-.hero-text{padding:4.5rem 0 2.5rem}
-.hero h1{font:700 clamp(3rem,7vw,5.25rem)/.92 'Barlow Condensed',Barlow,sans-serif;margin:0 0 1.25rem;padding:0;letter-spacing:-.01em;color:inherit}
+.hero-text{grid-area:text;align-self:center;padding:3.5rem 0 1.5rem}
+.hero h1>span{display:block;text-wrap:balance}.hero .court{grid-area:court;align-self:end}section.hero .facts{grid-area:facts;padding-bottom:2.25rem!important}
+.hero h1{font:700 clamp(2.9rem,5.6vw,4.9rem)/.95 'Barlow Condensed',Barlow,sans-serif;margin:0 0 1.25rem;padding:0;letter-spacing:-.01em;color:inherit;text-wrap:balance}
 .hero p{font-size:1.2rem;line-height:1.45;max-width:30rem;margin:0 0 1.75rem}
-.hero .ask{font:700 1.75rem/1.15 'Barlow Condensed',Barlow,sans-serif;margin-bottom:.6rem}
+.hero .brand{font:700 1.5rem/1 'Barlow Condensed',Barlow,sans-serif;margin-bottom:1.1rem}
 .facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.25rem;margin:0;padding:0;max-width:32rem}
 .facts div{display:flex;flex-direction:column-reverse;justify-content:flex-end}
 .hero .facts,.hero .facts div,.hero .facts dd,.hero .facts dt{margin-left:0!important;padding:0!important}
@@ -178,9 +183,10 @@ CSS = """<style>
  [class*=st-key-duo] [data-testid=stHorizontalBlock]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem 1rem}
  [class*=st-key-duo] [data-testid=stColumn]{width:auto;min-width:0}
  .hero,.banner{grid-template-columns:minmax(0,1fr);gap:0}
- .hero-text{padding:3.5rem 0 1rem}.banner{gap:1.25rem}
+ .hero{grid-template-areas:'text' 'court' 'facts';grid-template-rows:none}
+ .hero-text{padding:3.25rem 0 0}section.hero .facts{padding:1.1rem 0 1.4rem!important}.banner{gap:1.25rem}
  .hero p{font-size:1.08rem;margin-bottom:1.1rem}
- .hero .ask{font-size:1.5rem;margin-bottom:.4rem}
+ .hero .brand{font-size:1.3rem;margin-bottom:.8rem}
  .hero .facts{gap:.9rem}.hero .facts dd{font-size:1.7rem}.hero .facts dt{font-size:.9rem;line-height:1.25}
  .versus{grid-template-columns:minmax(0,1fr);gap:0}.banner,.versus .banner{padding:1.1rem}.jersey{width:84px;font-size:1.8rem;padding-top:22px}.who{gap:1rem}.paper{padding:1rem}
  .kpis div{padding-right:.6rem!important}.kpis div+div{padding-left:.6rem!important}.kpis dd{font-size:1.75rem}.kpis dt{font-size:.9rem;line-height:1.25}
@@ -190,13 +196,126 @@ CSS = """<style>
  .stats .n{padding-right:.6rem}.stats .n small{white-space:normal}.stats .n:last-child{padding-right:0}
  .court i{width:36px;height:36px;font-size:.95rem}.court li{transform:translate(-50%,-18px);gap:3px}.court span{font-size:.92rem;padding:.15rem .5rem}
 }
-</style>""".replace('COURT_LINES', COURT_LINES)
+/* Chiffres marquants */
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}
+.cards .card{position:relative;overflow:hidden;isolation:isolate;border:0;border-radius:14px;min-height:285px;padding:1.4rem;text-align:left;cursor:pointer;
+ background:var(--team);color:#fff;font:400 1rem/1.45 Barlow,sans-serif;display:flex;flex-direction:column;justify-content:flex-end;transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.cards .card:first-child:nth-last-child(5){grid-column:span 2}
+.card .jersey{position:absolute;z-index:-1;right:-14px;top:-32px;width:130px;font-size:2.6rem;padding-top:32px;transform:rotate(9deg);transition:transform .45s cubic-bezier(.2,1.6,.4,1)}
+.card strong{font:700 clamp(2.9rem,4.8vw,4rem)/1 'Barlow Condensed',Barlow,sans-serif;white-space:nowrap}
+.card b{font:700 1.45rem/1.15 'Barlow Condensed',Barlow,sans-serif;margin:.15rem 0 .5rem;text-wrap:balance}
+.card:active{transform:scale(.98)}
+.card:focus-visible,.game button:focus-visible{outline:3px solid #1d4ed8;outline-offset:3px}
+@media(hover:hover){.card:hover{transform:translateY(-5px)}.card:hover .jersey{transform:rotate(-3deg) scale(1.12)}}
+/* Jeu */
+.game{max-width:880px;margin:0 auto}
+.game .score{display:flex;justify-content:space-between;font-size:1.05rem;color:#5f6068;margin-bottom:.6rem}
+.game .score b{display:inline-block;font:700 1.7rem/1 'Barlow Condensed',Barlow,sans-serif;color:#17181c;margin-left:.2rem}
+.ring{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;border-radius:14px;overflow:hidden}
+.ring em{position:absolute;left:50%;top:42%;width:58px;height:58px;margin:-29px;border-radius:50%;background:#fff;color:#17181c;display:grid;place-items:center;
+ font:700 1.5rem/1 'Barlow Condensed',Barlow,sans-serif}
+.ring.won em{background:#1d4ed8;color:#fff}.ring.lost em{background:#d4431c;color:#fff}
+.side{background:var(--team);color:#fff;padding:1.5rem 1.25rem 1.25rem;text-align:center;display:flex;flex-direction:column;align-items:center}
+.side h3{font:700 clamp(1.45rem,3.4vw,2.2rem)/1 'Barlow Condensed',Barlow,sans-serif;color:inherit;margin:.9rem 0 .3rem;padding:0;min-height:2em;display:grid;place-items:center;text-wrap:balance}
+.side p{margin:0 0 .9rem;font-size:1rem}
+.side dl{display:flex;justify-content:center;gap:1.4rem;margin:0 0 1rem}
+.side dd{font:600 1.5rem/1 'Barlow Condensed',Barlow,sans-serif;margin:0}.side dt{font-size:.92rem;font-weight:400}
+.side strong{font:700 clamp(2.4rem,6vw,3.8rem)/1 'Barlow Condensed',Barlow,sans-serif;margin-top:auto;white-space:nowrap}
+.game .ask{text-align:center;min-height:3.6rem;display:grid;place-items:center;padding:.8rem 0}
+.game .ask p{margin:0;font-size:1.12rem;line-height:1.4}
+.game .keys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;max-width:520px;margin:0 auto}
+.game .keys button{min-height:56px;border:2px solid #17181c;border-radius:10px;background:#17181c;color:#fff;font:700 1.4rem/1 'Barlow Condensed',Barlow,sans-serif;cursor:pointer;transition:transform .15s}
+.game .keys button:active{transform:scale(.96)}.game .keys .quiet{background:#fff;color:#17181c}
+/* Deux tas de ballons */
+.scales{color:#fff;border:0 solid;border-image:linear-gradient(#1b3a8f 0 0) 0 fill/0/0 100vmax;padding:3.5rem 0 3rem;margin:1.5rem 0}
+.scales h2{font:700 clamp(2.3rem,5vw,4rem)/.98 'Barlow Condensed',Barlow,sans-serif;color:inherit;margin:0 0 1rem;padding:0;max-width:18ch;text-wrap:balance}
+.scales p{font-size:1.1rem;line-height:1.5;margin:0;max-width:38rem}
+.piles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2.5rem;margin-top:2rem;align-items:end}
+.pile{container-type:inline-size;display:flex;flex-wrap:wrap-reverse;align-items:center;justify-content:center;margin-bottom:1rem}
+.pile i{--w:calc(var(--s)*2.15cqw);width:var(--w);height:var(--w);margin:.25cqw;border-radius:50%;background:#e8833a}
+.big-pile i{background:url("data:image/svg+xml,BALL_IMAGE") center/contain}
+.piles b{display:block;font:700 1.6rem/1.1 'Barlow Condensed',Barlow,sans-serif}
+.rates{display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:0 1.75rem;margin-top:.9rem;padding-top:.8rem;border-top:1px solid #e6e2dc}
+.rates b{font:700 1.45rem/1.2 'Barlow Condensed',Barlow,sans-serif;display:block}.rates span{font-size:.95rem;color:#5f6068}.rates span b{color:#17181c}
+.roll{white-space:nowrap}
+.roll i{font-style:normal}
+@media(max-width:760px){
+ /* Les cartes se font glisser du doigt et débordent jusqu'au bord de l'écran. */
+ .cards{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:.75rem;padding-bottom:.5rem;scrollbar-width:none}
+ .cards::-webkit-scrollbar{display:none}
+ .cards .card{flex:0 0 82%;scroll-snap-align:start;min-height:300px}
+ .side{padding:1rem .6rem}.side dl{gap:.7rem}.side dd{font-size:1.3rem}.side dt{font-size:.85rem}.ring em{width:46px;height:46px;margin:-23px;font-size:1.2rem;top:30%}
+ .scales{padding:2.5rem 0 2rem}.piles{grid-template-columns:minmax(0,1fr);gap:1.75rem;margin-top:1.5rem}
+}
+/* Mouvement : seulement si le visiteur ne l'a pas désactivé. Sans animation, la page est complète et lisible. */
+@media(prefers-reduced-motion:no-preference){
+ .roll i{display:inline-block;position:relative;line-height:1;clip-path:inset(0);color:transparent;-webkit-text-fill-color:transparent}
+ .roll i:before{content:"0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9";content:"0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9" / "";position:absolute;left:0;top:0;white-space:pre;text-align:center;width:100%;-webkit-text-fill-color:currentColor;
+  color:var(--roll,#17181c);transform:translateY(calc(var(--d)*-1em));animation:roll 1.1s calc(.15s + var(--i)*.07s) cubic-bezier(.2,.9,.25,1) backwards}
+ .card,.side{--roll:#fff}.verdict.under{--roll:#1d4ed8}.verdict.over{--roll:#c23a15}
+ @keyframes roll{from{transform:translateY(0)}}
+ .hero:after{content:"";position:absolute;inset:0;background:#17181c;box-shadow:0 0 0 100vmax #17181c;opacity:0;pointer-events:none;animation:lights .9s ease-out}
+ @keyframes lights{0%{opacity:.88}25%{opacity:.88}32%{opacity:.5}40%{opacity:.75}100%{opacity:0}}
+ .live i{animation:catch .45s var(--t) backwards}
+ .live span{animation:pop .4s var(--t) cubic-bezier(.2,1.5,.4,1) backwards}
+ @keyframes catch{40%{transform:scale(1.25);background:#d4431c}}
+ @keyframes pop{from{opacity:0;transform:translateY(-14px) scale(.8)}}
+ .court .ball{left:50%;top:74%;transform:none;display:block;pointer-events:none;opacity:0;animation:pass 3.3s .2s linear}
+ .ball b{position:absolute;width:26px;height:26px;margin:-13px;border-radius:50%;animation:arc .4s .7s 4 ease-in-out,shot .7s 2.6s ease-in-out both;background:url("data:image/svg+xml,BALL_IMAGE") center/contain}
+ @keyframes pass{0%{opacity:1;left:50%;top:112%}15.2%{left:50%;top:74%}27.3%{left:18%;top:54%}39.4%{left:42%;top:31%}
+  51.5%{left:82%;top:54%}63.6%{left:80%;top:16%}72.7%{left:80%;top:16%}94%{opacity:1;left:50%;top:11%}100%{opacity:0;left:50%;top:13%}}
+ @keyframes arc{50%{transform:scale(1.35)}}
+ @keyframes shot{45%{transform:scale(2.1)}100%{transform:scale(.8)}}
+ .court .swish{left:50%;top:11%;width:44px;height:44px;margin:-22px;transform:none;border-radius:50%;border:5px solid #d4431c;box-sizing:border-box;opacity:0;animation:swish .7s 3.3s ease-out}
+ @keyframes swish{0%{opacity:1;transform:scale(.4)}100%{opacity:0;transform:scale(2.6)}}
+ .enter{animation:enter .45s cubic-bezier(.2,.9,.25,1)}.slide{animation:enter .45s cubic-bezier(.2,.9,.25,1)}
+ @keyframes enter{from{transform:translateX(100%)}}
+ .bump{animation:bump .5s cubic-bezier(.2,1.6,.4,1)}@keyframes bump{40%{transform:scale(1.9);color:#1d4ed8}}
+ .ring.won em,.ring.lost em{animation:stamp .4s .55s cubic-bezier(.2,1.5,.4,1) backwards}
+ .side.lost{animation:shake .45s}@keyframes shake{20%,60%{transform:translateX(-9px)}40%,80%{transform:translateX(9px)}}
+ .banner .jersey{animation:drop .6s cubic-bezier(.2,1.4,.4,1)}@keyframes drop{from{transform:translateY(-70px) rotate(-14deg)}}
+ .banner .verdict{transform-origin:left;animation:stamp .4s .45s cubic-bezier(.2,1.4,.4,1) backwards}@keyframes stamp{from{opacity:0;transform:scale(1.7)}}
+ .bars i,.stats .p i,.duel .r i{transform-origin:left;animation:grow .8s .1s cubic-bezier(.2,.8,.2,1) backwards}
+ .duel .l i{transform-origin:right;animation:grow .8s .1s cubic-bezier(.2,.8,.2,1) backwards}
+ @keyframes grow{from{transform:scaleX(0)}}
+ /* Les courbes se dessinent de gauche à droite. */
+ .stPlotlyChart{animation:wipe .9s cubic-bezier(.4,0,.2,1)}@keyframes wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+ /* Au défilement (Safari 26, Chrome) : les ballons tombent et chaque estimation s'écarte du salaire réel. */
+ @supports(animation-timeline:view()){
+  .pile{view-timeline:--pile block}
+  .pile i{animation:fall linear backwards;animation-timeline:--pile;animation-range:entry calc(var(--i)*1%) entry calc(60% + var(--i)*1%)}
+  @keyframes fall{from{transform:translateY(-60px);opacity:0}}
+  .track,.range{view-timeline:--row block}
+  .track .est,.range .est,.track .link,.range .span{animation:part linear backwards;animation-timeline:--row;animation-range:entry 100% cover 30%}
+  .track .link,.range .span{animation-name:part-bar}
+  @keyframes part{from{left:var(--from)}}
+  @keyframes part-bar{from{left:var(--from);width:0}}
+ }
+}
+</style>""".replace('COURT_LINES', COURT_LINES).replace('BALL_IMAGE', BALL)
 
 
 def money(value, signed=False):
     """27668130 -> '27,7 M$' (espace insécable)"""
     text = f"{value / 1e6:+.1f}" if signed else f"{value / 1e6:.1f}"
     return text.replace('.', ',').replace('-', '−') + '\xa0M$'
+
+
+def games_in(year):
+    """Matchs d'une saison régulière (72 en 2020-21, à cause du Covid)."""
+    return 72 if year == 2021 else 82
+
+
+def dollars(value):
+    """762 954 -> '763 000 $', arrondi à trois chiffres significatifs"""
+    digits = max(len(str(int(value))) - 3, 0)
+    return f'{int(round(value, -digits)):,}'.replace(',', '\xa0') + '\xa0$'
+
+
+def prices(p):
+    """Ce que rapporte un match, une minute et un point à un joueur (None si la division n'a pas de sens)."""
+    game = p['Salary'] / games_in(p['Season'])
+    return game, game / p['MP'] if p['MP'] else None, game / p['PTS'] if p['PTS'] else None
 
 
 def md_money(value, signed=False):
@@ -280,29 +399,42 @@ def short_name(name):
 SPOTS = {'PG': (50, 74), 'SG': (18, 54), 'SF': (82, 54), 'PF': (80, 16), 'C': (42, 31)}
 
 
-def court(five, label='Le joueur le plus sous-payé à chaque poste', caption=lambda p: f'manque {money(p["Difference"])}'):
-    """Demi-terrain vu de dessus avec un joueur par poste (tracé dans COURT_LINES)."""
+PASSES = {'PG': .7, 'SG': 1.1, 'C': 1.5, 'SF': 1.9, 'PF': 2.3}  # secondes avant que le ballon atteigne chaque poste
+
+
+def court(five, label='Le joueur le plus sous-payé à chaque poste', caption=lambda p: f'manque {money(p["Difference"])}', live=False):
+    """Demi-terrain vu de dessus avec un joueur par poste (tracé dans COURT_LINES).
+
+    live : le ballon passe de poste en poste, révèle chaque joueur, puis finit dans le panier.
+    """
     players = ''
     for _, p in five.iterrows():
         x, y = SPOTS[p['Pos']]
         players += (
-            f'<li style="left:{x}%;top:{y}%"><i>{p["Pos"]}</i><span>{escape(short_name(p["Player"]))}'
+            f'<li style="left:{x}%;top:{y}%;--t:{PASSES[p["Pos"]]}s"><i>{p["Pos"]}</i><span>{escape(short_name(p["Player"]))}'
             f'<b>{caption(p)}</b></span></li>')
-    return f'<ul class="court" aria-label="{label}">{players}</ul>'
+    ball = '<li class="ball" aria-hidden="true"><b></b></li><li class="swish" aria-hidden="true"></li>' if live else ''
+    return f'<ul class="court{" live" if live else ""}" aria-label="{label}">{players}{ball}</ul>'
+
+
+def roll(text):
+    """Chiffres qui défilent comme un tableau d'affichage. Le vrai texte reste dans la page."""
+    return '<span class="roll">' + ''.join(
+        f'<i style="--d:{c};--i:{i}">{c}</i>' if c.isdecimal() else c for i, c in enumerate(text)) + '</span>'
 
 
 def hero(five, metrics, season):
     ratio = metrics['baseline_mae'] / metrics['mae']
     return (
-        '<section class="hero"><div class="hero-text"><h1>NBA Moneyball</h1>'
-        '<p class="ask">Combien vaut vraiment un joueur NBA\xa0?</p>'
-        f'<p>Un modèle compare chaque salaire aux statistiques du joueur. Voici le plus sous-payé à chaque poste en <span class="season">{season}</span>\xa0: '
-        f'à eux cinq, ils gagnent {money(five["Salary"].sum())} et en valent {money(five["Predicted_Salary"].sum())}.</p>'
+        '<section class="hero"><div class="hero-text"><p class="brand">NBA Moneyball</p>'
+        f'<h1><span>Ces cinq joueurs touchent {roll(money(five["Salary"].sum()))}.</span> <span>Ils en valent {roll(money(five["Predicted_Salary"].sum()))}.</span></h1>'
+        f'<p>C’est le verdict d’un modèle qui compare chaque salaire aux statistiques du joueur. Voici le plus sous-payé à chaque poste en '
+        f'<span class="season">{season}</span>.</p></div>{court(five, live=True)}'
         '<dl class="facts">'
         f'<div><dt>contrats jugés, sur {metrics["n_players"]}\xa0joueurs</dt><dd>{metrics["n_judged"]}</dd></div>'
         f'<div><dt>d’écart moyen avec le vrai salaire</dt><dd>{money(metrics["mae"])}</dd></div>'
         f'<div><dt>plus précis que le salaire moyen</dt><dd>{decimal(ratio)} fois</dd></div>'
-        f'</dl></div>{court(five)}</section>')
+        '</dl></section>')
 
 
 # --- Blocs HTML -------------------------------------------------------------
@@ -310,7 +442,7 @@ def hero(five, metrics, season):
 def pay_track(paid, estimate, scale, color, words=('Payé', 'estimé')):
     """Salaire réel (rond vide) relié à l'estimation (rond plein), à l'échelle de tous les salaires."""
     a, b = paid / scale * 100, estimate / scale * 100
-    return (f'<div class="track"><i class="link" style="left:{min(a, b):.1f}%;width:{abs(a - b):.1f}%;background:{color}"></i>'
+    return (f'<div class="track" style="--from:{a:.1f}%"><i class="link" style="left:{min(a, b):.1f}%;width:{abs(a - b):.1f}%;background:{color}"></i>'
             f'<i class="dot" style="left:{a:.1f}%"></i><i class="dot est" style="left:{b:.1f}%;background:{color}"></i></div>'
             f'<div class="row-bottom">{words[0]} {money(paid)}, {words[1]} {money(estimate)}</div>')
 
@@ -324,7 +456,7 @@ def forecast_track(p, scale):
     def at(value):
         return min(max(value / scale * 100, 0), 100)
     low, high = max(p['Forecast'] - p['Error'], 0), p['Forecast'] + p['Error']
-    return (f'<div class="range"><i class="span" style="left:{at(low):.1f}%;width:{at(high) - at(low):.1f}%"></i>'
+    return (f'<div class="range" style="--from:{at(p["Salary"]):.1f}%"><i class="span" style="left:{at(low):.1f}%;width:{at(high) - at(low):.1f}%"></i>'
             f'<i class="dot" style="left:{at(p["Salary"]):.1f}%"></i><i class="dot est" style="left:{at(p["Forecast"]):.1f}%"></i></div>'
             f'<div class="row-bottom">Payé {money(p["Salary"])} aujourd’hui, prévu entre {decimal(low / 1e6)} et {money(high)}</div>')
 
@@ -354,12 +486,21 @@ def player_card(p, season):
                 f"({money(p['Margin'])}) : on ne peut pas conclure.")
     else:
         note = f"L’écart dépasse la marge d’erreur du modèle à ce niveau de salaire ({money(p['Margin'])})."
-    gap = '' if css in ('fair', 'rookie') else f' de {money(abs(p["Difference"]))}'
+    gap = '' if css in ('fair', 'rookie') else f' de {roll(money(abs(p["Difference"])))}'
     return banner(p['Team'], p['Player'], f'{escape(team_name(p["Team"]))}<br>{POSITIONS[p["Pos"]]}, {int(p["Age"])} ans, '
                   f'{count(p["G"], "match", "matchs")}',
                   f'<div class="verdict {css}">{label}{gap}</div>'
                   + salary_bars([(f'Salaire {season}', p['Salary'], INK), ('Estimation', p['Predicted_Salary'], color)])
-                  + f'<div class="note">{note}</div>')
+                  + f'<div class="note">{note}</div>{rates(p)}')
+
+
+def rates(p):
+    """Le salaire ramené au match, à la minute et au point."""
+    if p['Short_Deal']:
+        return ''
+    return '<div class="rates">' + ''.join(
+        f'<span><b>{dollars(value)}</b>par {unit}</span>' for value, unit in zip(prices(p), ('match', 'minute', 'point'))
+        if value) + '</div>'
 
 
 def banner(team, title, subtitle, paper):

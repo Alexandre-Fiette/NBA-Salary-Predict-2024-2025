@@ -6,10 +6,13 @@ Cette application compare le salaire des joueurs NBA à celui que leurs statisti
 
 **[Ouvrir l'application](https://nba-salary-predict-2024-2025-dc3ehknomqkajgstbf3dyz.streamlit.app/)** (si elle est en veille, un clic suffit pour la réveiller)
 
+![Accueil animé](docs/accueil.png)
+
 ![Salaire réel et salaire estimé](docs/marche.png)
 
 ## Ce que montre l'application
 
+- **À la une** : les chiffres les plus frappants de la saison (prix d'un match, d'un point), le jeu « Plus ou moins » pour deviner qui gagne le plus, et la répartition des salaires en ballons.
 - **Marché** : les joueurs les plus sous-payés et surpayés selon le modèle, avec des filtres par équipe, poste, âge et salaire. Un nom ou un point du graphique ouvre la fiche du joueur.
 - **Joueurs** : salaire et valeur saison par saison, joueurs au profil proche, contribution de chaque statistique à l'estimation, profil face aux autres joueurs du poste. Un second joueur peut être ajouté pour une comparaison.
 - **Équipes** : pour chaque équipe, la valeur estimée de ses contrats comparée à ce qu'elle les paie, avec sa marge d'erreur, puis le détail de l'effectif.
@@ -137,7 +140,9 @@ pytest
 | `cinq.py` | Cherche le meilleur cinq pour un budget (solution exacte) |
 | `comparaison.py` | Compare les modèles essayés, dans les conditions de l'application |
 | `equipes.py` | Bilan de chaque équipe et sa marge d'erreur |
-| `app_nba.py` | Application Streamlit : les sept onglets |
+| `app_nba.py` | Application Streamlit : les huit onglets |
+| `accueil.py` | Accueil : cartes animées, jeu « Plus ou moins », tas de ballons |
+| `faits.py` | Calcule les chiffres marquants d'une saison |
 | `ui.py` | Styles, blocs HTML et graphiques |
 | `rookie_contracts.csv` | Choix du premier tour 2021 à 2024 et leur salaire 2024-25 selon le barème |
 | `tests/` | Tests des données et de l'interface |

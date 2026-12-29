@@ -55,7 +55,7 @@ def open_tab(tab, year=2027, **state):
 
 @pytest.mark.parametrize('year', SEASONS)
 @pytest.mark.parametrize('tab, sign', [
-    ('Marché', 'contrats jugés'), ('Joueurs', 'saison par saison'), ('Équipes', 'bien dépensé'), ('Contrats', 'contrat'),
+    ('À la une', 'À toi de jouer'), ('Marché', 'contrats jugés'), ('Joueurs', 'saison par saison'), ('Équipes', 'bien dépensé'), ('Contrats', 'contrat'),
     ('Défense', "l'attaque pèse"), ('Atelier', 'meilleur cinq'), ('Méthode', 'second modèle')])
 def test_chaque_onglet_de_chaque_saison(tab, sign, year):
     app = open_tab(tab, year)
@@ -108,6 +108,7 @@ def test_comparaison_de_deux_joueurs(app):
 
 
 def test_un_nom_ouvre_la_fiche(app):
+    choose(app, tab='Marché')
     button = next(b for b in app.button if b.key.startswith('fiche_under_'))
     button.click().run()
     assert app.session_state['vue'] == 'Joueurs'
@@ -147,7 +148,7 @@ def test_simulateur(app):
 
 
 def test_filtres_equipe_et_poste(app):
-    choose(app, 2025)
+    choose(app, 2025, 'Marché')
     app.multiselect[0].set_value(['DEN'])
     app.multiselect[1].set_value(['C']).run()
     assert not app.exception
@@ -157,6 +158,7 @@ def test_filtres_equipe_et_poste(app):
 
 
 def test_filtres_sans_resultat(app):
+    choose(app, tab='Marché')
     app.multiselect[0].set_value(['DEN'])
     app.slider[0].set_value((19, 19)).run()
     assert not app.exception
@@ -217,3 +219,9 @@ def test_poids_de_chaque_variable():
     page = ui.feature_weights(pd.DataFrame({'Base': [9e6, 9e6], 'PTS_3': [1e6, -1e6], 'BLK_3': [2e6, -4e6]}))
     assert page.index('Contres') < page.index('Points')
     assert '3,0' in page and '9,0' not in page
+
+
+def test_accueil_mene_aux_autres_onglets(app):
+    next(b for b in app.button if b.label.startswith('Comparer')).click().run()
+    assert not app.exception
+    assert 'class="duel"' in html(app)
