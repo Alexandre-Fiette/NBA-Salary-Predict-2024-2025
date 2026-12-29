@@ -1,19 +1,22 @@
 """NBA Moneyball : application Streamlit."""
 import importlib
 import json
+from html import unescape
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import streamlit as st
 
+import accueil
 import cinq
 import equipes
+import faits
 import simulateur
 import ui
 
 # Après une mise en ligne, le serveur peut garder l'ancienne version de ces modules en mémoire.
-for module in (ui, equipes, simulateur, cinq):
+for module in (ui, faits, accueil, equipes, simulateur, cinq):
     stamp = Path(module.__file__).stat().st_mtime_ns
     if getattr(module, 'loaded_stamp', None) != stamp:
         importlib.reload(module)
@@ -22,7 +25,7 @@ team_balance, season_label = equipes.team_balance, ui.season_label
 
 DATA = Path(__file__).resolve().parent / 'donnees'
 CHART = dict(width='stretch', theme=None, config={'displayModeBar': False})
-TABS = ['Marché', 'Joueurs', 'Équipes', 'Contrats', 'Défense', 'Atelier', 'Méthode']
+TABS = ['À la une', 'Marché', 'Joueurs', 'Équipes', 'Contrats', 'Défense', 'Atelier', 'Méthode']
 SOURCE = 'https://www.basketball-reference.com'
 REPO = 'https://github.com/Alexandre-Fiette/NBA-Salary-Predict-2024-2025'
 MIN_GAMES = 20  # sur 82, pour figurer dans les classements et les comparaisons par poste
@@ -112,6 +115,40 @@ def leaderboard(place, title, note, players, css, limit):
     place.html(ui.board_title(title, note))
     player_list(place, css, players, dollars(players['Difference'], css),
                 [ui.pay_track(p['Salary'], p['Predicted_Salary'], limit, color) for _, p in players.iterrows()])
+
+
+def open_from(key):
+    """Ouvre la fiche du joueur touché dans un composant de l'accueil."""
+    if name := st.session_state[key].get('open'):
+        open_player(unescape(name))
+
+
+def go(tab, **state):
+    st.session_state.update(vue=tab, remonter=True, **state)
+
+
+def home_tab(df, before, season):
+    """Accueil : de quoi s'étonner, jouer, puis choisir où aller."""
+    regulars = df[(df['G'] >= min_games(df)) & ~df['Short_Deal']]
+    st.subheader(f'Les chiffres fous de {season}')
+    accueil.cards(faits.headlines(df, regulars, before), lambda: open_from('chiffres'))
+    st.caption('Touche une carte pour ouvrir la fiche du joueur. Le prix d’un match est le salaire annuel divisé par le nombre de '
+               f'matchs de la saison ; celui d’un point ne concerne que les joueurs à plus de {faits.MIN_MINUTES} minutes par match.')
+
+    st.subheader('Plus ou moins\xa0?')
+    st.write('Devine qui gagne le plus. Une erreur, et ta série repart de zéro.')
+    accueil.game(faits.game_players(df, regulars), season, lambda: open_from('jeu'))
+
+    rich, poor = faits.balance(df)
+    st.html(accueil.scales(rich, poor, len(df)))
+
+    st.subheader('À toi de jouer')
+    names = regulars.nlargest(2, 'Salary')['Player'].tolist()
+    c1, c2, c3 = st.columns(3)
+    c1.button('Composer mon cinq avec un budget', icon=':material/sports_basketball:', width='stretch', on_click=go, args=('Atelier',))
+    c2.button('Voir si mon équipe dépense bien', icon=':material/groups:', width='stretch', on_click=go, args=('Équipes',))
+    c3.button(f'Comparer {ui.short_name(names[0])} et {ui.short_name(names[1])}', icon=':material/compare_arrows:', width='stretch',
+              on_click=go, args=('Joueurs',), kwargs=dict(joueur=names[0], rival=names[1]))
 
 
 def market_tab(df, metrics, season):
@@ -610,7 +647,7 @@ if year == current:
 else:
     st.caption(f"Saison passée : le modèle n'a appris que sur les saisons d'avant {season}, puis il est comparé aux vrais salaires.")
 
-market, scout, team, contracts, defense, workshop, method = st.tabs(TABS, key='vue', bind='query-params', on_change='rerun')
+home, market, scout, team, contracts, defense, workshop, method = st.tabs(TABS, key='vue', bind='query-params', on_change='rerun')
 if st.session_state.pop('remonter', False):
     # Le numéro change à chaque fois, sinon le navigateur ne relancerait pas le script.
     st.session_state['saut'] = st.session_state.get('saut', 0) + 1
@@ -618,6 +655,9 @@ if st.session_state.pop('remonter', False):
         setTimeout(() => document.querySelector('.st-key-vue')?.scrollIntoView({{block: 'start'}}), 200)</script>""",
             unsafe_allow_javascript=True)
 # Seul l'onglet ouvert est calculé : la page répond plus vite.
+if home.open:
+    with home:
+        home_tab(df, data[data['Season'] == year - 1], season)
 if market.open:
     with market:
         market_tab(df, metrics, season)
