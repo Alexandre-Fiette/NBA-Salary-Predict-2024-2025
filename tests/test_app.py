@@ -1,3 +1,4 @@
+import json
 import re
 import sys
 from pathlib import Path
@@ -19,7 +20,8 @@ def app():
 
 
 def html(app):
-    return ' '.join(e.proto.body for e in app.get('html'))
+    parts = [json.loads(e.proto.json) for e in app.get('bidi_component') if e.proto.component_name == 'accueil']
+    return ' '.join([*(p['html'] for p in parts), *(e.proto.body for e in app.get('html'))])
 
 
 def test_app_demarre_sans_exception(app):

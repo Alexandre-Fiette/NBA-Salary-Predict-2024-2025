@@ -12,7 +12,7 @@ Cette application compare le salaire des joueurs NBA à celui que leurs statisti
 
 ## Ce que montre l'application
 
-- **À la une** : les chiffres les plus frappants de la saison (prix d'un match, d'un point), le jeu « Plus ou moins » pour deviner qui gagne le plus, et la répartition des salaires en ballons.
+- **À la une** : les chiffres les plus frappants de la saison (prix d'un match, d'un point) sous un terrain en 3D, le jeu « Money Time » (60 secondes de questions sur les salaires, et un défi du jour), et la répartition des salaires en ballons.
 - **Marché** : les joueurs les plus sous-payés et surpayés selon le modèle, avec des filtres par équipe, poste, âge et salaire. Un nom ou un point du graphique ouvre la fiche du joueur.
 - **Joueurs** : salaire et valeur saison par saison, joueurs au profil proche, contribution de chaque statistique à l'estimation, profil face aux autres joueurs du poste. Un second joueur peut être ajouté pour une comparaison.
 - **Équipes** : pour chaque équipe, la valeur estimée de ses contrats comparée à ce qu'elle les paie, avec sa marge d'erreur, puis le détail de l'effectif.
@@ -141,7 +141,8 @@ pytest
 | `comparaison.py` | Compare les modèles essayés, dans les conditions de l'application |
 | `equipes.py` | Bilan de chaque équipe et sa marge d'erreur |
 | `app_nba.py` | Application Streamlit : les huit onglets |
-| `accueil.py` | Accueil : cartes animées, jeu « Plus ou moins », tas de ballons |
+| `accueil.py` | Accueil : cartes animées, jeu « Money Time », tas de ballons |
+| `front/` | Code du navigateur : bandeau, jeu, cartes, styles, et scènes 3D (`scene.js`, avec [three.js](https://threejs.org)). Après un changement de `scene.js`, lancer `front/construire.sh`, qui écrit `static/scene.js` |
 | `faits.py` | Calcule les chiffres marquants d'une saison |
 | `ui.py` | Styles, blocs HTML et graphiques |
 | `rookie_contracts.csv` | Choix du premier tour 2021 à 2024 et leur salaire 2024-25 selon le barème |

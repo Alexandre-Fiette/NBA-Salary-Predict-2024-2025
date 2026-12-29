@@ -16,8 +16,9 @@ import simulateur
 import ui
 
 # Après une mise en ligne, le serveur peut garder l'ancienne version de ces modules en mémoire.
+FRONT = Path(__file__).resolve().parent / 'front'
 for module in (ui, faits, accueil, equipes, simulateur, cinq):
-    stamp = Path(module.__file__).stat().st_mtime_ns
+    stamp = max(f.stat().st_mtime_ns for f in (Path(module.__file__), *FRONT.iterdir()))
     if getattr(module, 'loaded_stamp', None) != stamp:
         importlib.reload(module)
         module.loaded_stamp = stamp
@@ -127,17 +128,15 @@ def go(tab, **state):
     st.session_state.update(vue=tab, remonter=True, **state)
 
 
-def home_tab(df, before, season):
+def home_tab(df, before, season, daily):
     """Accueil : de quoi s'étonner, jouer, puis choisir où aller."""
     regulars = df[(df['G'] >= min_games(df)) & ~df['Short_Deal']]
+    accueil.game(faits.game_players(df, regulars), season, daily, lambda: open_from('jeu'))
+
     st.subheader(f'Les chiffres fous de {season}')
     accueil.cards(faits.headlines(df, regulars, before), lambda: open_from('chiffres'))
     st.caption('Touche une carte pour ouvrir la fiche du joueur. Le prix d’un match est le salaire annuel divisé par le nombre de '
                f'matchs de la saison ; celui d’un point ne concerne que les joueurs à plus de {faits.MIN_MINUTES} minutes par match.')
-
-    st.subheader('Plus ou moins\xa0?')
-    st.write('Devine qui gagne le plus. Une erreur, et ta série repart de zéro.')
-    accueil.game(faits.game_players(df, regulars), season, lambda: open_from('jeu'))
 
     rich, poor = faits.balance(df)
     st.html(accueil.scales(rich, poor, len(df)))
@@ -640,7 +639,8 @@ c2.selectbox('Chercher un joueur', sorted(df['Player']), index=None, placeholder
 
 regulars = df[~df['Rookie'] & (df['G'] >= min_games(df)) & ~df['Short_Deal']]
 starters = regulars.sort_values('Difference', ascending=False).drop_duplicates('Pos')
-header.html(ui.hero(starters, metrics, season))
+with header:
+    accueil.hero(starters, metrics, season, lambda: open_from('bandeau'), lambda: st.session_state.update(vue='À la une', jouer=True))
 default = starters.iloc[0]['Player']  # le joueur le plus sous-payé de la saison
 if year == current:
     st.caption(f"Saison en cours : les statistiques s'arrêtent à {df['G'].max()} matchs au plus, les estimations bougeront encore.")
@@ -654,10 +654,19 @@ if st.session_state.pop('remonter', False):
     st.html(f"""<script>/* {st.session_state['saut']} */
         setTimeout(() => document.querySelector('.st-key-vue')?.scrollIntoView({{block: 'start'}}), 200)</script>""",
             unsafe_allow_javascript=True)
+if st.session_state.pop('jouer', False):
+    st.session_state['saut'] = st.session_state.get('saut', 0) + 1
+    st.html(f"""<script>/* {st.session_state['saut']} */
+        let essais = 0;
+        const attente = setInterval(() => {{
+            const jeu = document.querySelector('.game');
+            if (jeu?.begin) {{ jeu.scrollIntoView({{block: 'start'}}); jeu.begin(); }}
+            if (jeu?.begin || ++essais > 50) clearInterval(attente);
+        }}, 100)</script>""", unsafe_allow_javascript=True)
 # Seul l'onglet ouvert est calculé : la page répond plus vite.
 if home.open:
     with home:
-        home_tab(df, data[data['Season'] == year - 1], season)
+        home_tab(df, data[data['Season'] == year - 1], season, year == current)
 if market.open:
     with market:
         market_tab(df, metrics, season)
