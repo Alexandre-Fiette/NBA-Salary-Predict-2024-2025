@@ -1,6 +1,7 @@
 """Mise en forme de l'application : styles, blocs HTML et graphiques."""
 import unicodedata
 from html import escape
+from pathlib import Path
 from urllib.parse import quote
 
 import numpy as np
@@ -73,15 +74,12 @@ CSS = r"""<style>
 .stAppHeader{background:transparent}
 .stTabs [data-baseweb=tab-list],.stTabs [role=tablist]{gap:1.75rem}
 .stTabs [role=tab] p{font-size:1.1rem;font-weight:600}
-.hero{position:relative;background:#dfae74;color:#17181c;box-shadow:0 0 0 100vmax #dfae74;clip-path:inset(0 -100vmax);
- display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:0 2.5rem;grid-template-areas:'text court' 'facts court';grid-template-rows:1fr auto;margin-bottom:1rem}
-/* Les lattes débordent par border-image : contrairement à un bloc plus large que l'écran, cela ne crée pas de défilement horizontal. */
-.hero:before{content:"";position:absolute;inset:0;border:0 solid;border-image:
- repeating-linear-gradient(90deg,rgba(110,60,15,.16) 0 1px,rgba(255,240,210,.09) 1px 34px,rgba(110,60,15,.16) 34px 35px,transparent 35px 68px,rgba(110,60,15,.16) 68px 69px,transparent 69px 102px)
- 0 fill/0/0 100vmax}
+.hero{position:relative;color:#fff;border:0 solid;border-image:linear-gradient(#1b3a8f 0 0) 0 fill/0/0 100vmax;
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:0 2.5rem;grid-template-areas:'text court' 'facts court';grid-template-rows:1fr auto;margin-bottom:1rem}
+/* border-image déborde jusqu'aux bords de l'écran sans créer de défilement horizontal, contrairement à un bloc plus large. */
 .hero>*{position:relative}
 .hero-text{grid-area:text;align-self:center;padding:3.5rem 0 1.5rem}
-.hero h1>span{display:block;text-wrap:balance}.hero .court{grid-area:court;align-self:end}section.hero .facts{grid-area:facts;padding-bottom:2.25rem!important}
+.hero h1>span{display:block;text-wrap:balance}.stage{grid-area:court}section.hero .facts{grid-area:facts;padding-bottom:2.25rem!important}
 .hero h1{font:700 clamp(2.9rem,5.6vw,4.9rem)/.95 'Barlow Condensed',Barlow,sans-serif;margin:0 0 1.25rem;padding:0;letter-spacing:-.01em;color:inherit;text-wrap:balance}
 .hero p{font-size:1.2rem;line-height:1.45;max-width:30rem;margin:0 0 1.75rem}
 .hero .brand{font:700 1.5rem/1 'Barlow Condensed',Barlow,sans-serif;margin-bottom:1.1rem}
@@ -93,7 +91,7 @@ CSS = r"""<style>
 .court{list-style:none;margin:0;padding:0;position:relative;width:100%;aspect-ratio:500/470;background:url("data:image/svg+xml,COURT_LINES") center/100% 100% no-repeat}
 .court li{position:absolute;margin:0;padding:0;transform:translate(-50%,-22px);display:flex;flex-direction:column;align-items:center;gap:5px}
 .court i{font-style:normal;font-weight:600;font-size:1.05rem;width:44px;height:44px;border-radius:50%;background:#17181c;color:#fff;display:grid;place-items:center}
-.court span{background:#fff;border-radius:5px;padding:.25rem .65rem;text-align:center;font-weight:600;line-height:1.25;white-space:nowrap}
+.court span{background:#fff;color:#17181c;border-radius:5px;padding:.25rem .65rem;text-align:center;font-weight:600;line-height:1.25;white-space:nowrap}
 .court b{display:block;color:#1d4ed8;font-weight:600}
 .board h3{font:700 1.7rem/1.1 'Barlow Condensed',Barlow,sans-serif;margin:0 0 .35rem;padding:0}
 .board p{color:#5f6068;font-size:.95rem;margin:0 0 .6rem}
@@ -207,25 +205,6 @@ CSS = r"""<style>
 .card:active{transform:scale(.98)}
 .card:focus-visible,.game button:focus-visible{outline:3px solid #1d4ed8;outline-offset:3px}
 @media(hover:hover){.card:hover{transform:translateY(-5px)}.card:hover .jersey{transform:rotate(-3deg) scale(1.12)}}
-/* Jeu */
-.game{max-width:880px;margin:0 auto}
-.game .score{display:flex;justify-content:space-between;font-size:1.05rem;color:#5f6068;margin-bottom:.6rem}
-.game .score b{display:inline-block;font:700 1.7rem/1 'Barlow Condensed',Barlow,sans-serif;color:#17181c;margin-left:.2rem}
-.ring{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;border-radius:14px;overflow:hidden}
-.ring em{position:absolute;left:50%;top:42%;width:58px;height:58px;margin:-29px;border-radius:50%;background:#fff;color:#17181c;display:grid;place-items:center;
- font:700 1.5rem/1 'Barlow Condensed',Barlow,sans-serif}
-.ring.won em{background:#1d4ed8;color:#fff}.ring.lost em{background:#d4431c;color:#fff}
-.side{background:var(--team);color:#fff;padding:1.5rem 1.25rem 1.25rem;text-align:center;display:flex;flex-direction:column;align-items:center}
-.side h3{font:700 clamp(1.45rem,3.4vw,2.2rem)/1 'Barlow Condensed',Barlow,sans-serif;color:inherit;margin:.9rem 0 .3rem;padding:0;min-height:2em;display:grid;place-items:center;text-wrap:balance}
-.side p{margin:0 0 .9rem;font-size:1rem}
-.side dl{display:flex;justify-content:center;gap:1.4rem;margin:0 0 1rem}
-.side dd{font:600 1.5rem/1 'Barlow Condensed',Barlow,sans-serif;margin:0}.side dt{font-size:.92rem;font-weight:400}
-.side strong{font:700 clamp(2.4rem,6vw,3.8rem)/1 'Barlow Condensed',Barlow,sans-serif;margin-top:auto;white-space:nowrap}
-.game .ask{text-align:center;min-height:3.6rem;display:grid;place-items:center;padding:.8rem 0}
-.game .ask p{margin:0;font-size:1.12rem;line-height:1.4}
-.game .keys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;max-width:520px;margin:0 auto}
-.game .keys button{min-height:56px;border:2px solid #17181c;border-radius:10px;background:#17181c;color:#fff;font:700 1.4rem/1 'Barlow Condensed',Barlow,sans-serif;cursor:pointer;transition:transform .15s}
-.game .keys button:active{transform:scale(.96)}.game .keys .quiet{background:#fff;color:#17181c}
 /* Deux tas de ballons */
 .scales{color:#fff;border:0 solid;border-image:linear-gradient(#1b3a8f 0 0) 0 fill/0/0 100vmax;padding:3.5rem 0 3rem;margin:1.5rem 0}
 .scales h2{font:700 clamp(2.3rem,5vw,4rem)/.98 'Barlow Condensed',Barlow,sans-serif;color:inherit;margin:0 0 1rem;padding:0;max-width:18ch;text-wrap:balance}
@@ -244,7 +223,6 @@ CSS = r"""<style>
  .cards{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:.75rem;padding-bottom:.5rem;scrollbar-width:none}
  .cards::-webkit-scrollbar{display:none}
  .cards .card{flex:0 0 82%;scroll-snap-align:start;min-height:300px}
- .side{padding:1rem .6rem}.side dl{gap:.7rem}.side dd{font-size:1.3rem}.side dt{font-size:.85rem}.ring em{width:46px;height:46px;margin:-23px;font-size:1.2rem;top:30%}
  .scales{padding:2.5rem 0 2rem}.piles{grid-template-columns:minmax(0,1fr);gap:1.75rem;margin-top:1.5rem}
 }
 /* Mouvement : seulement si le visiteur ne l'a pas désactivé. Sans animation, la page est complète et lisible. */
@@ -252,10 +230,8 @@ CSS = r"""<style>
  .roll i{display:inline-block;position:relative;line-height:1;clip-path:inset(0);color:transparent;-webkit-text-fill-color:transparent}
  .roll i:before{content:"0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9";content:"0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9" / "";position:absolute;left:0;top:0;white-space:pre;text-align:center;width:100%;-webkit-text-fill-color:currentColor;
   color:var(--roll,#17181c);transform:translateY(calc(var(--d)*-1em));animation:roll 1.1s calc(.15s + var(--i)*.07s) cubic-bezier(.2,.9,.25,1) backwards}
- .card,.side{--roll:#fff}.verdict.under{--roll:#1d4ed8}.verdict.over{--roll:#c23a15}
+ .card,.hero,.game{--roll:#fff}.verdict.under{--roll:#1d4ed8}.verdict.over{--roll:#c23a15}
  @keyframes roll{from{transform:translateY(0)}}
- .hero:after{content:"";position:absolute;inset:0;background:#17181c;box-shadow:0 0 0 100vmax #17181c;opacity:0;pointer-events:none;animation:lights .9s ease-out}
- @keyframes lights{0%{opacity:.88}25%{opacity:.88}32%{opacity:.5}40%{opacity:.75}100%{opacity:0}}
  .live i{animation:catch .45s var(--t) backwards}
  .live span{animation:pop .4s var(--t) cubic-bezier(.2,1.5,.4,1) backwards}
  @keyframes catch{40%{transform:scale(1.25);background:#d4431c}}
@@ -268,11 +244,6 @@ CSS = r"""<style>
  @keyframes shot{45%{transform:scale(2.1)}100%{transform:scale(.8)}}
  .court .swish{left:50%;top:11%;width:44px;height:44px;margin:-22px;transform:none;border-radius:50%;border:5px solid #d4431c;box-sizing:border-box;opacity:0;animation:swish .7s 3.3s ease-out}
  @keyframes swish{0%{opacity:1;transform:scale(.4)}100%{opacity:0;transform:scale(2.6)}}
- .enter{animation:enter .45s cubic-bezier(.2,.9,.25,1)}.slide{animation:enter .45s cubic-bezier(.2,.9,.25,1)}
- @keyframes enter{from{transform:translateX(100%)}}
- .bump{animation:bump .5s cubic-bezier(.2,1.6,.4,1)}@keyframes bump{40%{transform:scale(1.9);color:#1d4ed8}}
- .ring.won em,.ring.lost em{animation:stamp .4s .55s cubic-bezier(.2,1.5,.4,1) backwards}
- .side.lost{animation:shake .45s}@keyframes shake{20%,60%{transform:translateX(-9px)}40%,80%{transform:translateX(9px)}}
  .banner .jersey{animation:drop .6s cubic-bezier(.2,1.4,.4,1)}@keyframes drop{from{transform:translateY(-70px) rotate(-14deg)}}
  .banner .verdict{transform-origin:left;animation:stamp .4s .45s cubic-bezier(.2,1.4,.4,1) backwards}@keyframes stamp{from{opacity:0;transform:scale(1.7)}}
  .bars i,.stats .p i,.duel .r i{transform-origin:left;animation:grow .8s .1s cubic-bezier(.2,.8,.2,1) backwards}
@@ -292,7 +263,13 @@ CSS = r"""<style>
   @keyframes part-bar{from{left:var(--from);width:0}}
  }
 }
-</style>""".replace('COURT_LINES', COURT_LINES).replace('BALL_IMAGE', BALL)
+</style>""".replace('</style>', (Path(__file__).resolve().parent / 'front' / 'accueil.css').read_text(encoding='utf-8') + '</style>').replace('COURT_LINES', COURT_LINES).replace('BALL_IMAGE', BALL)
+
+
+def team_colors(team):
+    """Couleur de fond et couleur de bordure d'un maillot blanc."""
+    color, accent = TEAM_COLORS.get(team, (INK, '#ffffff'))
+    return color, color if accent == '#ffffff' else accent
 
 
 def money(value, signed=False):
@@ -402,10 +379,10 @@ SPOTS = {'PG': (50, 74), 'SG': (18, 54), 'SF': (82, 54), 'PF': (80, 16), 'C': (4
 PASSES = {'PG': .7, 'SG': 1.1, 'C': 1.5, 'SF': 1.9, 'PF': 2.3}  # secondes avant que le ballon atteigne chaque poste
 
 
-def court(five, label='Le joueur le plus sous-payé à chaque poste', caption=lambda p: f'manque {money(p["Difference"])}', live=False):
+def court(five, label='Le joueur le plus sous-payé à chaque poste', caption=lambda p: f'manque {money(p["Difference"])}', ball=False):
     """Demi-terrain vu de dessus avec un joueur par poste (tracé dans COURT_LINES).
 
-    live : le ballon passe de poste en poste, révèle chaque joueur, puis finit dans le panier.
+    ball : avec la classe CSS live, le ballon passe de poste en poste, révèle chaque joueur, puis finit dans le panier.
     """
     players = ''
     for _, p in five.iterrows():
@@ -413,8 +390,8 @@ def court(five, label='Le joueur le plus sous-payé à chaque poste', caption=la
         players += (
             f'<li style="left:{x}%;top:{y}%;--t:{PASSES[p["Pos"]]}s"><i>{p["Pos"]}</i><span>{escape(short_name(p["Player"]))}'
             f'<b>{caption(p)}</b></span></li>')
-    ball = '<li class="ball" aria-hidden="true"><b></b></li><li class="swish" aria-hidden="true"></li>' if live else ''
-    return f'<ul class="court{" live" if live else ""}" aria-label="{label}">{players}{ball}</ul>'
+    extra = '<li class="ball" aria-hidden="true"><b></b></li><li class="swish" aria-hidden="true"></li>' if ball else ''
+    return f'<ul class="court" aria-label="{label}">{players}{extra}</ul>'
 
 
 def roll(text):
@@ -429,7 +406,7 @@ def hero(five, metrics, season):
         '<section class="hero"><div class="hero-text"><p class="brand">NBA Moneyball</p>'
         f'<h1><span>Ces cinq joueurs touchent {roll(money(five["Salary"].sum()))}.</span> <span>Ils en valent {roll(money(five["Predicted_Salary"].sum()))}.</span></h1>'
         f'<p>C’est le verdict d’un modèle qui compare chaque salaire aux statistiques du joueur. Voici le plus sous-payé à chaque poste en '
-        f'<span class="season">{season}</span>.</p></div>{court(five, live=True)}'
+        f'<span class="season">{season}</span>.</p><button type="button" class="play">Jouer 60 secondes</button></div><div class="stage">{court(five, ball=True)}</div>'
         '<dl class="facts">'
         f'<div><dt>contrats jugés, sur {metrics["n_players"]}\xa0joueurs</dt><dd>{metrics["n_judged"]}</dd></div>'
         f'<div><dt>d’écart moyen avec le vrai salaire</dt><dd>{money(metrics["mae"])}</dd></div>'
@@ -505,8 +482,7 @@ def rates(p):
 
 def banner(team, title, subtitle, paper):
     """Bandeau aux couleurs de l'équipe : maillot et nom à gauche, chiffres sur fond blanc à droite."""
-    color, accent = TEAM_COLORS.get(team, (INK, '#ffffff'))
-    trim = color if accent == '#ffffff' else accent
+    color, trim = team_colors(team)
     jersey = quote(JERSEY.replace('COLOR', trim))
     return (f'<section class="banner" style="--team:{color}"><div class="who">'
             f'<div class="jersey" aria-hidden="true" style="background-image:url(&quot;data:image/svg+xml,{jersey}&quot;)">{escape(team)}</div>'

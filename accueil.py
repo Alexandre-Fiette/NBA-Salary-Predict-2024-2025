@@ -1,96 +1,34 @@
-"""Composants animés de l'accueil : cartes de chiffres marquants et jeu « Plus ou moins ».
+"""Composants animés de l'accueil : terrain en 3D, cartes de chiffres marquants et jeu « Money Time ».
 
 Tout se joue dans le navigateur, sans relancer l'application ; seul le clic sur un joueur revient à Python.
 """
 from html import escape
+from pathlib import Path
 
 import streamlit as st
 
 import ui
 
-COMMON_JS = """
-const roll = t => '<span class="roll">' + [...t].map((c, i) => /\\d/.test(c) ? `<i style="--d:${c};--i:${i}">${c}</i>` : c).join('') + '</span>';
-const jersey = (p) => `<div class="jersey" aria-hidden="true" style="background-image:url(&quot;${SHIRT.replace('COLOR', encodeURIComponent(p.accent))}&quot;)">${p.team}</div>`;
-const SHIRT = 'data:image/svg+xml,' + encodeURIComponent(`JERSEY`);
-""".replace('JERSEY', ui.JERSEY)
-
-CARDS_JS = COMMON_JS + """
-export default function({data, parentElement, setTriggerValue}) {
-  const box = parentElement.querySelector('.cards');
-  box.onclick = e => { const c = e.target.closest('button'); if (c) setTriggerValue('open', c.dataset.name); };
-  const sign = JSON.stringify(data);
-  if (box.sign === sign) return;
-  box.sign = sign;
-  box.innerHTML = data.map((c, i) => `<button type="button" class="card" data-name="${c.name}" style="--team:${c.color};--n:${i}">
-    ${jersey(c)}<strong>${roll(c.number)}</strong><b>${c.title}</b><span>${c.note}</span></button>`).join('');
-  box.scrollLeft = 0;
-}
-"""
-
-GAME_JS = COMMON_JS + """
-export default function({data, parentElement, setTriggerValue}) {
-  const box = parentElement.querySelector('.game');
-  box.send = name => setTriggerValue('open', name);
-  if (box.season === data.season) return;
-  box.season = data.season;
-  const key = 'moneyball-record';
-  let best = 0;
-  try { best = +localStorage.getItem(key) || 0; } catch {}
-  let deck = [], left, right, streak = 0, asked = true;
-  const draw = other => {
-    // Deux salaires trop proches rendraient la question injouable.
-    for (let turn = 0; turn < 2; turn++) {
-      const i = deck.findIndex(p => !other || (p.name !== other.name && Math.abs(p.pay / other.pay - 1) > .08));
-      if (i >= 0) return deck.splice(i, 1)[0];
-      deck = data.players.map(p => [Math.random(), p]).sort((a, b) => a[0] - b[0]).map(p => p[1]);
-    }
-  };
-  const side = (p, amount, css) => `<div class="side ${css}" style="--team:${p.color}">${jersey(p)}
-    <h3>${p.name}</h3><p>${p.line}</p><dl>${p.stats.map(s => `<div><dd>${s[0]}</dd><dt>${s[1]}</dt></div>`).join('')}</dl>
-    <strong>${amount}</strong></div>`;
-  const show = (state, focus) => {
-    const won = state === 'won', lost = state === 'lost';
-    box.innerHTML = `<div class="score"><span>Série <b class="${won ? 'bump' : ''}">${streak}</b></span><span>Record <b>${best}</b></span></div>
-      <div class="ring ${state}">${side(left, left.paid, state === 'next' ? 'slide' : '')}${side(right, asked ? '? M$' : roll(right.paid), state === 'next' ? 'enter' : state)}
-      <em aria-hidden="true">${won ? '✓' : lost ? '✗' : 'VS'}</em></div>
-      <div class="ask" aria-live="polite">${asked
-        ? `<p><b>${right.name}</b> gagne plus ou moins que <b>${left.name}</b>\\u00a0?</p>`
-        : `<p><b>${won ? 'Exact.' : `Raté. Ta série s’arrête à ${lost.final ?? streak}.`}</b> ${right.verdict}</p>`}</div>
-      <div class="keys">${asked ? '<button type="button" data-do="more">Plus</button><button type="button" data-do="less">Moins</button>'
-        : `<button type="button" data-do="next">${won ? 'Joueur suivant' : 'Rejouer'}</button><button type="button" class="quiet" data-do="open">Voir sa fiche</button>`}</div>`;
-    if (focus) box.querySelector('.keys button').focus({preventScroll: true});
-  };
-  const start = () => { streak = 0; left = draw(); right = draw(left); asked = true; show('next'); };
-  box.onclick = e => {
-    const act = e.target.closest('button')?.dataset.do;
-    if (!act) return;
-    if (act === 'open') return box.send(right.name);
-    if (act === 'next') {
-      if (box.over) { box.over = false; start(); }
-      else { left = right; right = draw(left); asked = true; show('next'); }
-      return box.querySelector('.keys button').focus({preventScroll: true});
-    }
-    if (!asked) return;
-    asked = false;
-    const good = (right.pay > left.pay) === (act === 'more');
-    if (good) {
-      streak++;
-      if (streak > best) { best = streak; try { localStorage.setItem(key, best); } catch {} }
-    } else box.over = true;
-    show(good ? 'won' : 'lost', true);
-  };
-  start();
-}
-""".replace('lost.final ?? streak', 'streak')
+FRONT = Path(__file__).resolve().parent / 'front'
+SCENE = Path(__file__).resolve().parent / 'static' / 'scene.js'
+APP_URL = 'https://nba-salary-predict-2024-2025-dc3ehknomqkajgstbf3dyz.streamlit.app/'
 
 _mounts = {}
 
 
-def _mount(name, css_class, js):
-    """Déclare le composant au premier affichage : à l'import, Streamlit n'est pas toujours démarré."""
+def _mount(name):
+    """Déclare le composant front/<name>.js au premier affichage : à l'import, Streamlit n'est pas toujours démarré."""
     if name not in _mounts:
-        _mounts[name] = st.components.v2.component(name, html=f'<div class="{css_class}"></div>', js=js, isolate_styles=False)
+        shared = (FRONT / 'commun.js').read_text(encoding='utf-8').replace('JERSEY', ui.JERSEY)
+        code = (FRONT / f'{name}.js').read_text(encoding='utf-8')
+        box = {'accueil': 'hero-box', 'cartes': 'cards', 'jeu': 'game'}[name]
+        _mounts[name] = st.components.v2.component(name, html=f'<div class="{box}"></div>', js=shared + code, isolate_styles=False)
     return _mounts[name]
+
+
+def _version():
+    """Change avec static/scene.js, pour que le navigateur ne garde pas une ancienne scène."""
+    return str(SCENE.stat().st_mtime_ns)
 
 
 def _safe(value):
@@ -102,12 +40,27 @@ def _safe(value):
     return escape(value) if isinstance(value, str) else value
 
 
+def hero(five, metrics, season, on_open, on_play):
+    """Bandeau : le texte et le terrain dessiné arrivent en HTML, la 3D remplace le terrain quand elle est prête."""
+    players = []
+    for post in ui.PASSES:  # ordre des passes
+        for _, p in five[five['Pos'] == post].iterrows():
+            color, accent = ui.team_colors(p['Team'])
+            gap = ui.money(p['Difference'])
+            players.append(dict(x=ui.SPOTS[post][0], y=ui.SPOTS[post][1], team=p['Team'], color=color, accent=accent,
+                                full=p['Player'], name=ui.short_name(p['Player']), gap=f'+{gap}', said=f'il lui manque {gap}'))
+    _mount('accueil')(key='bandeau', data=dict(html=ui.hero(five, metrics, season), players=_safe(players), version=_version()),
+                      on_open_change=on_open, on_play_change=on_play)
+
+
 def cards(items, on_open):
-    _mount('chiffres_marquants', 'cards', CARDS_JS)(key='chiffres', data=_safe(items), on_open_change=on_open)
+    _mount('cartes')(key='chiffres', data=_safe(items), on_open_change=on_open)
 
 
-def game(players, season, on_open):
-    _mount('plus_ou_moins', 'game', GAME_JS)(key='jeu', data=dict(season=season, players=_safe(players)), on_open_change=on_open)
+def game(players, season, daily, on_open):
+    """daily : propose aussi le défi du jour, réservé à la saison en cours pour que tout le monde ait les mêmes questions."""
+    _mount('jeu')(key='jeu', on_open_change=on_open, data=dict(
+        season=season, daily=daily, players=_safe(players), version=_version(), url=APP_URL))
 
 
 def scales(rich, poor, total):

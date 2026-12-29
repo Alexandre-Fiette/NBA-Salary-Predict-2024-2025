@@ -12,8 +12,8 @@ def headlines(df, regulars, before):
     cards = []
 
     def add(p, number, title, note):
-        color, accent = ui.TEAM_COLORS.get(p['Team'], (ui.INK, '#ffffff'))
-        cards.append(dict(name=p['Player'], team=p['Team'], color=color, accent=color if accent == '#ffffff' else accent,
+        color, accent = ui.team_colors(p['Team'])
+        cards.append(dict(name=p['Player'], team=p['Team'], color=color, accent=accent,
                           number=number, title=title.format(p['Player']), note=note))
 
     rich = df.loc[df['Salary'].idxmax()]
@@ -53,20 +53,19 @@ def balance(df):
 
 
 def game_players(df, regulars, n=140):
-    """Joueurs du jeu « Plus ou moins » : les mieux payés ou les mieux estimés, donc les plus connus."""
+    """Joueurs du jeu « Money Time » : les mieux payés ou les mieux estimés, donc les plus connus."""
     pool = regulars[~regulars['Short_Deal']]
     pool = pool.loc[pool[['Salary', 'Predicted_Salary']].max(axis=1).nlargest(n).index]
     players = []
     for _, p in pool.iterrows():
         label, css, _ = ui.verdict(p)
-        said = {'rookie': 'Contrat rookie : son rang de draft a fixé son salaire.',
-                'fair': 'Le modèle juge ce salaire normal, à sa marge d’erreur près.'}.get(
-                    css, f'Selon le modèle : {label.lower()} de {ui.money(abs(p["Difference"]))}.')
-        color, accent = ui.TEAM_COLORS.get(p['Team'], (ui.INK, '#ffffff'))
+        color, accent = ui.team_colors(p['Team'])
+        point = ui.prices(p)[2]
         players.append(dict(
-            name=p['Player'], team=p['Team'], color=color, accent=color if accent == '#ffffff' else accent,
+            name=p['Player'], team=p['Team'], color=color, accent=accent, css=css,
+            point=round(point) if point else 0, pointText=ui.dollars(point) if point else '',
             pay=int(p['Salary']), paid=ui.money(p['Salary']),
             line=f'{ui.POSITIONS[p["Pos"]]}, {int(p["Age"])} ans',
             stats=[[ui.decimal(p['PTS']), 'points'], [ui.decimal(p['TRB']), 'rebonds'], [ui.decimal(p['AST']), 'passes']],
-            verdict=said))
+            verdict=f'Selon le modèle, {p["Player"]} est {label.lower()} de {ui.money(abs(p["Difference"]))}.' if css in ('under', 'over') else ''))
     return players

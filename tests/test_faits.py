@@ -51,4 +51,6 @@ def test_jeu_sans_doublon_ni_contrat_court():
     df, regulars = season(2027)
     players = faits.game_players(df, regulars)
     assert len({p['name'] for p in players}) == len(players) == 140
-    assert all(p['pay'] > 0 and p['verdict'] for p in players)
+    assert all(p['pay'] > 0 and bool(p['verdict']) == (p['css'] in ('under', 'over')) for p in players)
+    assert sum(p['css'] in ('under', 'over') for p in players) > 30  # assez de questions « surpayé ou sous-payé »
+    assert sum(p['point'] > 0 for p in players) > 100
