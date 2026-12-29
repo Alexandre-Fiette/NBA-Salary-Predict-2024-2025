@@ -1,3 +1,4 @@
+import re
 import sys
 from pathlib import Path
 
@@ -33,32 +34,57 @@ def test_module_perime_recharge(monkeypatch):
     assert not AppTest.from_file(str(BASE / 'app_nba.py'), default_timeout=60).run().exception
 
 
-def choose(app, year):
-    app.session_state['saison'] = year
+def choose(app, year=None, tab=None):
+    if year:
+        app.session_state['saison'] = year
+    if tab:
+        app.session_state['vue'] = tab
     return app.run()
 
 
-@pytest.mark.parametrize('year', SEASONS)
-def test_chaque_saison_s_affiche(app, year):
-    choose(app, year)
+def open_tab(tab, year=2027, **state):
+    """Application neuve : AppTest ne sait pas changer deux fois d'onglet dans la même session."""
+    app = AppTest.from_file(str(BASE / 'app_nba.py'), default_timeout=60)
+    for key, value in {'vue': tab, 'saison': year, **state}.items():
+        app.session_state[key] = value
+    app.run()
     assert not app.exception
+    assert app.session_state['vue'] == tab
+    return app
+
+
+@pytest.mark.parametrize('year', SEASONS)
+@pytest.mark.parametrize('tab, sign', [
+    ('Marché', 'contrats jugés'), ('Joueurs', 'saison par saison'), ('Équipes', 'bien dépensé'), ('Contrats', 'contrat'),
+    ('Défense', "l'attaque pèse"), ('Atelier', 'meilleur cinq'), ('Méthode', 'second modèle')])
+def test_chaque_onglet_de_chaque_saison(tab, sign, year):
+    app = open_tab(tab, year)
+    assert any(sign in s.value for s in app.subheader)
+    # Deux « $ » sans barre oblique deviendraient une formule mathématique.
+    for text in (*app.markdown, *app.caption, *app.subheader):
+        assert len(re.findall(r'(?<!\\)\$', text.value)) < 2, text.value
     page = html(app)
-    assert f'jusqu’en {ui.season_label(year)}' in page
+    assert f'à chaque poste en <span class="season">{ui.season_label(year)}</span>' in page
     assert all(f'<i>{pos}</i>' in page for pos in ui.POSITIONS)
 
 
 def test_saison_en_cours_par_defaut_sans_resultat(app):
-    assert any('Prévision' in m.value for m in app.markdown)
-    assert any('sans contrat connu pour 2027-28' in s.value for s in app.subheader)
-    assert 'oracle' not in [s.key for s in app.selectbox]
+    choose(app, tab='Contrats')
+    assert any('Saison en cours' in c.value for c in app.caption)
+    assert any('attendent un contrat pour 2027-28' in s.value for s in app.subheader)
+    assert not app.toggle
 
 
-def test_oracle_d_une_saison_passee(app):
-    assert 'Nikola Jokić' in choose(app, 2025).selectbox(key='oracle').options
+def test_contrats_d_une_saison_passee(app):
+    choose(app, 2024, 'Contrats')
+    assert any('nouveaux contrats en 2024-25' in s.value for s in app.subheader)
+    app.toggle(key='sorties').set_value(True).run()
+    assert not app.exception
+    assert any("L’échantillon est petit" in m.value for m in app.markdown)
 
 
 def test_joueur_garde_ou_remplace_au_changement_de_saison(app):
-    app.selectbox(key='joueur').set_value('Nikola Jokić').run()
+    choose(app, tab='Joueurs').selectbox(key='joueur').set_value('Nikola Jokić').run()
     assert choose(app, 2022).selectbox(key='joueur').value == 'Nikola Jokić'
     app.selectbox(key='joueur').set_value('Carmelo Anthony').run()
     assert not choose(app, 2026).exception
@@ -67,10 +93,57 @@ def test_joueur_garde_ou_remplace_au_changement_de_saison(app):
 # Profils variés, dont Ben Simmons, sans tir à 3 points.
 @pytest.mark.parametrize('player', ['Nikola Jokić', 'Ben Simmons', 'Tidjane Salaün'])
 def test_fiche_joueur(app, player):
-    choose(app, 2025)
+    choose(app, 2025, 'Joueurs')
     app.selectbox(key='joueur').set_value(player).run()
     assert not app.exception
     assert f'<h2>{player}</h2>' in html(app)
+
+
+def test_comparaison_de_deux_joueurs(app):
+    choose(app, 2025, 'Joueurs').selectbox(key='joueur').set_value('Nikola Jokić').run()
+    app.selectbox(key='rival').set_value('Stephen Curry').run()
+    assert not app.exception
+    page = html(app)
+    assert '<h2>Nikola Jokić</h2>' in page and '<h2>Stephen Curry</h2>' in page and 'class="duel"' in page
+
+
+def test_un_nom_ouvre_la_fiche(app):
+    button = next(b for b in app.button if b.key.startswith('fiche_under_'))
+    button.click().run()
+    assert app.session_state['vue'] == 'Joueurs'
+    assert f"<h2>{app.session_state['joueur']}</h2>" in html(app)
+
+
+def test_recherche_ouvre_la_fiche(app):
+    app.selectbox(key='recherche').set_value('Nikola Jokić').run()
+    assert not app.exception
+    assert '<h2>Nikola Jokić</h2>' in html(app)
+    assert app.selectbox(key='recherche').value is None
+
+
+def test_noms_sans_accents_uniques():
+    df = pd.read_csv(BASE / 'donnees' / 'previsions.csv')
+    names = df['Player'].map(ui.plain)
+    assert ui.plain('Nikola Jokić') == 'Nikola Jokic'
+    assert not pd.DataFrame({'s': df['Season'], 'n': names}).duplicated().any()
+
+
+def test_meilleur_cinq_avec_joueur_impose(app):
+    choose(app, 2025, 'Atelier').selectbox(key='cinq_C').set_value('Nikola Jokić').run()
+    assert not app.exception
+    assert 'Jokić' in html(app)
+    app.slider(key='budget').set_value(15).run()
+    assert app.warning
+
+
+def test_simulateur(app):
+    app.session_state['outil'] = 'Simulateur'
+    choose(app, 2025, 'Atelier').selectbox(key='depart').set_value('Nikola Jokić').run()
+    assert 'Estimation actuelle' in html(app)
+    points = next(s for s in app.slider if s.label == 'Points')
+    points.set_value(5.0).run()
+    assert not app.exception
+    assert '−' in html(app).split('par rapport au vrai')[0][-20:]
 
 
 def test_filtres_equipe_et_poste(app):
@@ -103,12 +176,17 @@ def test_montants_en_francais():
     assert ui.money(-1200000, signed=True) == '−1,2\xa0M$'
 
 
-def test_onglet_defense(app):
-    choose(app, 2025)
-    assert any("l'attaque pèse" in s.value for s in app.subheader)
-    app.selectbox(key='poste_defense').set_value('C').run()
-    assert not app.exception
-    assert 'Impact défensif' in html(app)
+def test_onglet_defense():
+    app = open_tab('Défense', 2025, poste_defense='C')
+    assert len([b for b in app.button if b.key.startswith('fiche_defense_')]) == 10
+    assert all('pivot' in b.label for b in app.button if b.key.startswith('fiche_defense_'))
+
+
+def test_effectif_complet_d_une_equipe():
+    app = open_tab('Équipes', 2025, equipe='LAL')
+    df = pd.read_csv(BASE / 'donnees' / 'previsions.csv').query('Season == 2025 and Team == "LAL"')
+    shown = {b.key.rsplit('_', 1)[1] for b in app.button if b.key.startswith('fiche_')}
+    assert shown == set(df['id'])
 
 
 def test_rang_des_points_encaisses_inverse():
@@ -119,7 +197,7 @@ def test_rang_des_points_encaisses_inverse():
 
 
 def test_equipe_gardee_au_changement_de_saison(app):
-    app.selectbox(key='equipe').set_value('LAL').run()
+    choose(app, tab='Équipes').selectbox(key='equipe').set_value('LAL').run()
     assert '<h2>Los Angeles Lakers</h2>' in html(app)
     choose(app, 2023)
     assert not app.exception
@@ -129,7 +207,7 @@ def test_equipe_gardee_au_changement_de_saison(app):
 
 @pytest.mark.parametrize('year', [2021, 2027])
 def test_onglet_methode_lit_les_donnees(app, year):
-    choose(app, year)
+    choose(app, year, 'Méthode')
     past = pd.read_csv(BASE / 'donnees' / 'saisons.csv').query('Season < @year and not Rookie and not Short_Deal')
     assert f'{len(past):,}'.replace(',', '&nbsp;') + ' salaires' in html(app)
     assert any(f'/leagues/NBA_{year}_per_game.html' in m.value for m in app.markdown)
